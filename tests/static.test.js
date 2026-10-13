@@ -135,6 +135,25 @@ test('delete-data.html: 5 idiomas, contacto, nombre de la app/desarrollador y se
   assert.ok(/delete-data\.html/.test(rd('tools/pages.workflow.yml')), 'el workflow de Pages publica delete-data.html');
 });
 
+test('android (Play): sin bloqueo de orientación, extremo a extremo con WindowInsetsController y sin el plugin StatusBar obsoleto', () => {
+  const fs = require('fs'), os = require('os'), path = require('path'), cp = require('child_process');
+  assert.ok(!/status-bar/i.test(rd('package.json')) && !/StatusBar/.test(rd('capacitor.config.json')), 'el plugin StatusBar (setStatusBarColor obsoleto) no se usa');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'c2patch-')), T = path.join(tmp, 'tools');
+  fs.mkdirSync(T); for (const f of ['patch_native.js', 'version.js']) fs.copyFileSync(path.join(__dirname, '..', 'tools', f), path.join(T, f));
+  fs.copyFileSync(path.join(__dirname, '..', 'version.json'), path.join(tmp, 'version.json'));
+  const A = path.join(tmp, 'android/app/src/main'), J = path.join(A, 'java/com/rotorliftsim/c2hell'); fs.mkdirSync(J, { recursive: true }); fs.mkdirSync(path.join(A, 'res/values'), { recursive: true });
+  fs.writeFileSync(path.join(A, 'AndroidManifest.xml'), '<manifest><application><activity android:name=".MainActivity" android:screenOrientation="portrait" android:configChanges="orientation|screenSize"></activity></application></manifest>');
+  fs.writeFileSync(path.join(J, 'MainActivity.java'), 'package com.rotorliftsim.c2hell;\n\nimport com.getcapacitor.BridgeActivity;\n\npublic class MainActivity extends BridgeActivity {}\n');
+  const run = () => cp.execFileSync(process.execPath, [path.join(T, 'patch_native.js'), 'android'], { encoding: 'utf8' });
+  run(); run();   // idempotente
+  const man = fs.readFileSync(path.join(A, 'AndroidManifest.xml'), 'utf8'), main = fs.readFileSync(path.join(J, 'MainActivity.java'), 'utf8');
+  assert.ok(!/screenOrientation/.test(man), 'sin bloqueo de orientación'); assert.ok(/resizeableActivity="true"/.test(man)); assert.equal((man.match(/resizeableActivity/g) || []).length, 1);
+  assert.ok(/setDecorFitsSystemWindows\(getWindow\(\), false\)/.test(main) && /WindowInsetsControllerCompat/.test(main) && /Type\.systemBars\(\)/.test(main));
+  assert.equal((main.match(/C2_EDGE_TO_EDGE/g) || []).length, 1, 'no se duplica al repetir el parche');
+  assert.ok(!/setStatusBarColor|SYSTEM_UI_FLAG/.test(main + man));
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
 test('privacy.html: 5 idiomas, contacto y cubre las funciones online', () => {
   const h = rd('privacy.html');
   for (const l of LANGS) assert.match(h, new RegExp('<section id="' + l + '" lang="' + l + '"'), 'falta la sección ' + l);

@@ -3018,13 +3018,13 @@ function showEnd(d) {
 }
 
 /* ============================ ARRANQUE ============================ */
-/* integración con la app nativa (Capacitor): barra de estado oculta y botón «atrás» de Android */
+/* integración con la app nativa (Capacitor): botón «atrás» de Android y pausa al pasar a segundo plano */
 function nativeInit() {
   try {
     const C = window.Capacitor; if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
     document.documentElement.classList.add('native');
     const P = C.Plugins || {};
-    if (P.StatusBar) { Promise.resolve(P.StatusBar.hide()).catch(() => { /* sin barra de estado */ }); }
+    // Las barras del sistema las oculta MainActivity (WindowInsetsController); ya no se usa el plugin StatusBar (APIs obsoletas en Android 15).
     if (P.App && P.App.addListener) {
       P.App.addListener('backButton', () => {
         const ov = $('#overlay');
