@@ -2124,14 +2124,20 @@ function initBilling() {
   try {
     const cap = window.Capacitor, NP = cap && cap.isNativePlatform && cap.isNativePlatform() && cap.Plugins && cap.Plugins.NativePurchases;
     if (!NP || !(Store.cfg().enabled)) return;
-    const ids = [FULL_ID].concat(THEATERS.map((t, k) => k >= BASE_T ? packId(k) : null).filter(Boolean)), prices = {};
+    // Todos los productos de la tienda: juego completo, packs de teatro y campañas históricas (los precios localizados salen de aquí).
+    const ids = [FULL_ID].concat(THEATERS.map((t, k) => k >= BASE_T ? packId(k) : null).filter(Boolean), Object.keys(HIST).map(c => 'c2hell_camp_' + c)), prices = {};
+    // Compra válida: en Android purchaseState '1' (comprado); '2' = pendiente (p. ej. pago en efectivo) y aún no se concede. iOS no informa de purchaseState.
+    const paid = p => !p || p.purchaseState === undefined || p.purchaseState === null || String(p.purchaseState) === '1';
     NP.getProducts({ productIdentifiers: ids, productType: 'inapp' }).then(r => { ((r && r.products) || []).forEach(p => { prices[p.identifier] = p.priceString; }); }).catch(() => { /* se usan los precios de config.js */ });
     window.C2_BILLING = {
       price: id => prices[id],
-      purchase: id => NP.purchaseProduct({ productIdentifier: id, productType: 'inapp', quantity: 1 }).then(() => true, e => { if (e && /cancel/i.test(String(e.message || e.code || e))) return false; throw e; }),
+      // La plataforma reconoce (acknowledge) la compra automáticamente (por defecto): Google reembolsa a los 3 días las no reconocidas. No consumible.
+      purchase: id => NP.purchaseProduct({ productIdentifier: id, productType: 'inapp', quantity: 1, isConsumable: false, autoAcknowledgePurchases: true }).then(tx => paid(tx), e => { if (e && /cancel/i.test(String(e.message || e.code || e))) return false; throw e; }),
       restore: () => Promise.resolve(NP.restorePurchases ? NP.restorePurchases() : null).catch(() => { /* iOS sincroniza con la tienda; se sigue con getPurchases */ })
-        .then(() => NP.getPurchases({ productType: 'inapp' })).then(r => ((r && r.purchases) || []).filter(p => p.isActive !== false).map(p => p.productIdentifier))
+        .then(() => NP.getPurchases({ productType: 'inapp' })).then(r => ((r && r.purchases) || []).filter(p => p.isActive !== false && paid(p) && ids.indexOf(p.productIdentifier) >= 0).map(p => p.productIdentifier))
     };
+    // Sincroniza en silencio al abrir: una reinstalación o un móvil nuevo recuperan lo comprado sin pulsar «Restaurar» (solo concede, nunca quita).
+    Store.restore().then(n => { if (n > 0) { try { refreshCos(); } catch (e) { /* aún sin UI */ } } }).catch(() => { /* sin red/tienda: se queda lo guardado */ });
   } catch (e) { /* sin compras nativas: la tienda queda en modo «nobilling» */ }
 }
 /* ============================ META: medallas, logros, récords, cosmética ============================ */

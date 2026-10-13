@@ -113,6 +113,33 @@ test('tienda: código de revisor (solo hash en el código; el real está en stor
   noErrs(pg); await pg.context().close();
 });
 
+
+test('compras nativas (plugin simulado): ids incluidos, concesión solo si pagado, restauración filtrada y sincronización al abrir', async () => {
+  const init = () => {
+    window.__calls = { products: null, purchase: [] };
+    const owned = [{ productIdentifier: 'c2hell_camp_korea', purchaseState: '1' }, { productIdentifier: 'c2hell_pack_taiwan', purchaseState: '2' }, { productIdentifier: 'otro_id', purchaseState: '1' }];
+    window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { NativePurchases: {
+      getProducts: o => { window.__calls.products = o.productIdentifiers; return Promise.resolve({ products: o.productIdentifiers.map(i => ({ identifier: i, priceString: '1,23 €' })) }); },
+      purchaseProduct: o => { window.__calls.purchase.push(o); if (o.productIdentifier === 'c2hell_pack_iran') return Promise.reject(new Error('User cancelled')); if (o.productIdentifier === 'c2hell_pack_baltico') return Promise.resolve({ purchaseState: '2' }); return Promise.resolve({ purchaseState: '1' }); },
+      restorePurchases: () => Promise.resolve(), getPurchases: () => Promise.resolve({ purchases: owned })
+    } } };
+  };
+  const pg = await page('lang=en&nointro', { store: true, init });
+  assert.equal(await pg.evaluate(() => __C2.Store.mode()), 'live');
+  const ids = await pg.evaluate(() => window.__calls.products);
+  assert.ok(ids.includes('c2hell_full') && ids.includes('c2hell_camp_korea') && ids.some(i => i.indexOf('c2hell_pack_') === 0), 'se consultan completo, packs y campañas: ' + ids);
+  await pg.waitForFunction(() => __C2.Store.camp('korea'));
+  assert.ok(await pg.evaluate(() => __C2.Store.camp('korea')), 'al abrir se sincroniza lo ya comprado (campaña de Corea)');
+  assert.ok(!(await pg.evaluate(() => __C2.Store.theater(5))), 'una compra pendiente (estado 2) no concede');
+  assert.equal(await pg.evaluate(() => __C2.Store.buy('c2hell_pack_baltico')), false, 'compra pendiente: no se concede');
+  assert.equal(await pg.evaluate(() => __C2.Store.buy('c2hell_pack_iran')), false, 'cancelada: false sin error');
+  assert.equal(await pg.evaluate(() => __C2.Store.buy('c2hell_full')), true);
+  const o = await pg.evaluate(() => window.__calls.purchase.pop());
+  assert.deepEqual([o.productType, o.isConsumable, o.autoAcknowledgePurchases], ['inapp', false, true], 'no consumible y con reconocimiento automático');
+  assert.ok(await pg.evaluate(() => __C2.Store.modes()));
+  noErrs(pg); await pg.context().close();
+});
+
 // ---- guardado ----
 const seed = (obj, raw) => ({ init: `try{localStorage.setItem('c2hell.save', ${JSON.stringify(raw !== undefined ? raw : JSON.stringify(obj))})}catch(e){}` });
 test('guardado: JSON corrupto no rompe el juego y se aparta en un backup', async () => {
