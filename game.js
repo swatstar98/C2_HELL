@@ -266,11 +266,11 @@ function newGame(n, cfg) {
   const up = cfg && cfg.mode === 'hist' ? Object.assign({}, histGet(cfg.camp).h.up) : (progress().up || {});   // cada campaña histórica tiene sus propias mejoras (save.hist[id].up)
   loadTheater(lv.tobj || lv.theater, computeH()); resize();
   G = { up, n, lv, mode: cfg ? cfg.mode : 'camp', cfg, hist: cfg && cfg.mode === 'hist' ? { camp: cfg.camp, m: cfg.m } : null, noteIdx: 0, t: 0, speed: 0, phase: 'prep', over: false, endTimer: 0, credits: Math.round(lv.credits * (1 + .1 * (up.budget || 0))), id: 1, waveIdx: 0,
-        assets: [], units: [], sites: [], threats: [], pending: [], missiles: [], fx: [], air: [], sel: null, buyBase: null,
-        stats: { kills: 0, leaked: 0, fired: 0, spent: 0, value: 0, airLost: 0, strikes: 0, spentCredits: 0, evaded: 0,
+        assets: [], units: [], sites: [], threats: [], pending: [], missiles: [], fx: [], air: [], sel: null, buyBase: null, armQueue: [], armResponse: null,
+        stats: { kills: 0, leaked: 0, fired: 0, spent: 0, value: 0, armInterceptBonus: 0, airLost: 0, strikes: 0, spentCredits: 0, evaded: 0,
           killKind: {}, armLost: 0, streak: 0, bestStreak: 0, cleanWaves: 0, detSum: 0, detN: 0, earlySite: false, sitesKilled: 0, sorties: 0, jams: 0, ordersOk: 0 } };
   for (const a of MAP.T.assets) {
-    const p = MAP.proj(a.lat, a.lon), o = Object.assign({ hp: 100, maxhp: 100, emit: true, rdown: 0 }, ASSET_TYPE[a.type], { id: a.id, type: a.type, x: p[0], y: p[1] });
+    const p = MAP.proj(a.lat, a.lon), o = Object.assign({ hp: 100, maxhp: 100, emit: true, rdown: 0 }, ASSET_TYPE[a.type], { id: a.id, type: a.type, owner: a.owner || null, x: p[0], y: p[1] });
     Object.defineProperty(o, 'name', { get: () => tr('pl.' + a.name, null, a.name), enumerable: true }); G.assets.push(o);
   }
   const rs = mulberry((cfg && cfg.seed != null ? cfg.seed : n) * 7919 + 13), order = MAP.T.sites.map((_, i) => i).sort(() => rs() - .5);
@@ -1016,7 +1016,7 @@ function spawnWave(w, idx) {
   const sites = alive.slice().sort(() => Math.random() - .5), ft = w.focus ? pickTargetAsset() : null, batch = [];
   for (const it of w.items) for (let i = 0; i < it.count; i++) {
     const s = ft ? sites[batch.length % Math.min(2, sites.length)] : pick(alive);
-    batch.push({ kind: it.kind, site: s, wave: idx, delay: rnd(0, Math.min(5, .3 * it.count + 1)), target: it.kind === 'arm' ? null : ft, evasive: (it.kind === 'drone' || it.kind === 'decoy') && Math.random() < (G.lv.evasive || 0) });
+    batch.push({ kind: it.kind, site: s, wave: idx, delay: rnd(0, Math.min(5, .3 * it.count + 1)), target: it.kind === 'arm' ? null : ft, evasive: (it.kind === 'drone' || it.kind === 'decoy') && Math.random() < (G.lv.evasive || 0), detectionMultiplier: G.lv.stealth ? G.lv.stealth.detectionMultiplier : 1 });
   }
   const twoAxis = ft && new Set(batch.map(p => p.site)).size >= 2;
   if (ft) {   // llegada simultánea de todos los vectores
@@ -1053,7 +1053,7 @@ function toggleEmit(e) {
   e.emit = !e.emit; log(tr('log.emit', { n: e.name, st: e.emit ? 'ON' : 'OFF' }), e.emit ? '' : 'warn'); SND.ping();
   updateDetection(); refreshDock(); if (G.sel && G.sel.ref === e) renderPanel();
 }
-function spawnThreat(kind, s, wave, ft, ev) {
+function spawnThreat(kind, s, wave, ft, ev, detectionMultiplier) {
   const D = THREAT[kind];
   let tgt = null;
   if (kind === 'arm') {
@@ -1067,7 +1067,7 @@ function spawnThreat(kind, s, wave, ft, ev) {
   }
   const sp = D.spd * rnd(.92, 1.08), x = s.x + rnd(-14, 14), y = s.y + rnd(-14, 14);
   const d = dst(x, y, tgt.x, tgt.y), vx = (tgt.x - x) / d * sp, vy = (tgt.y - y) / d * sp;
-  G.threats.push({ id: ++G.id, kind, D, x, y, vx, vy, spd: sp, target: tgt, alive: true, tracked: kind === 'ballistic', site: s, _surv: 1, wave, len: d, evasive: !!ev, age: 0, ph: Math.random() * 6.28 });
+  G.threats.push({ id: ++G.id, kind, D, x, y, vx, vy, spd: sp, target: tgt, alive: true, tracked: kind === 'ballistic', site: s, _surv: 1, wave, len: d, evasive: !!ev, detectionMultiplier: detectionMultiplier || 1, age: 0, ph: Math.random() * 6.28 });
   if (G.waveStat[wave]) G.waveStat[wave].total++;
   if (kind === 'ballistic') { log(tr('log.balLaunch', { s: s.name }), 'bad'); SND.ping(); }
   if (kind === 'arm') {
@@ -1093,6 +1093,7 @@ function baseLost(a) {
   lost.forEach(q => loseAir(q, tr('why.ground', { b: a.name })));
 }
 function impactARM(t) {
+  if (G.armResponse && G.armResponse.threat === t) finishArmResponse();
   t.alive = false;
   const e = t.target, isAsset = !!e.type, live = isAsset ? e.hp > 0 : G.units.includes(e);
   if (live && isEmitting(e)) {
@@ -1136,9 +1137,110 @@ function updateDetection() {
     if (!t.alive) continue;
     if (t.kind === 'ballistic') { t.tracked = true; continue; }
     t.tracked = false; t.lost = t.kind === 'arm' && !isEmitting(t.target);
-    for (const r of rad) if (dst(t.x, t.y, r[0], r[1]) <= r[2]) { t.tracked = true; break; }
+    for (const r of rad) if (dst(t.x, t.y, r[0], r[1]) <= r[2] * (t.detectionMultiplier || 1)) { t.tracked = true; break; }
   }
-  for (const t of G.threats) if (t.alive && t.tracked && !t.seen) { t.seen = true; G.stats.detSum += clamp(dst(t.x, t.y, t.target.x, t.target.y) / (t.len || 1), 0, 1); G.stats.detN++; }
+  for (const t of G.threats) if (t.alive && t.tracked && !t.seen) {
+    t.seen = true; G.stats.detSum += clamp(dst(t.x, t.y, t.target.x, t.target.y) / (t.len || 1), 0, 1); G.stats.detN++;
+    if (t.kind === 'arm' && !t.responseQueued && isEmitting(t.target) && G.phase === 'ops' && !G.demo && G.speed > 0) queueArmResponse(t);
+  }
+}
+function armInterceptor(t) {
+  return G.units.filter(u => u.ammo > 0 && u.def.range > 0 && pkOf(u.def.pk, 'arm') > 0 && dst(u.x, u.y, t.x, t.y) <= u.def.range)
+    .sort((a, b) => pkOf(b.def.pk, 'arm') - pkOf(a.def.pk, 'arm'))[0] || null;
+}
+function queueArmResponse(t) {
+  t.responseQueued = true;
+  const remaining = Math.max(.08, dst(t.x, t.y, t.target.x, t.target.y) / t.spd - .12);
+  G.armQueue.push({ threat: t, remaining, initial: remaining });
+  beginArmResponse();
+}
+function beginArmResponse() {
+  if (!G || G.over || G.armResponse) return;
+  while (G.armQueue.length && (!G.armQueue[0].threat.alive || !isEmitting(G.armQueue[0].threat.target))) G.armQueue.shift();
+  if (!G.armQueue.length) return;
+  const next = G.armQueue.shift(), t = next.threat;
+  next.remaining = Math.min(next.remaining, Math.max(.08, dst(t.x, t.y, t.target.x, t.target.y) / t.spd - .12)); next.initial = next.remaining;
+  const hotTrack = Math.floor(Math.random() * 3), bearing = Math.floor(Math.random() * 360);
+  const shutdownRanges = [0, 1, 2].map(() => Math.round(20 + Math.random() * 65));
+  const shutdownPowers = [0, 1, 2].map(() => 38 + Math.floor(Math.random() * 28)); shutdownPowers[hotTrack] = 76 + Math.floor(Math.random() * 13);
+  G.armResponse = Object.assign(next, { phase: 'choice', hotTrack, bearing, shutdownRanges, shutdownPowers, signalReadings: shutdownPowers.slice(), nextSignalNoise: 0, hits: 0, lock: 0, trackX: .5, trackY: .5 });
+  renderArmResponse();
+}
+function renderArmResponse() {
+  const r = G && G.armResponse; if (!r || !r.threat.alive) return;
+  const timer = '<div class="arm-timer"><span id="arm-time">' + Math.max(0, r.remaining).toFixed(1) + ' s</span><i style="--left:' + clamp(r.remaining / r.initial * 100, 0, 100) + '%"></i></div>';
+  let html = '<div class="arm-minigame"><div class="tag">' + tr('armgame.alert') + ' · H-' + String(r.threat.id).padStart(3, '0') + '</div><h2>' + tr('armgame.title', { n: r.threat.target.name }) + '</h2><div class="arm-readout"><span>TACTICAL DATA LINK</span><b>TRACKED</b><span>EMISSION STATUS</span><b class="arm-live">ACTIVE</b></div>' + timer;
+  if (r.phase === 'choice') {
+    const sam = armInterceptor(r.threat);
+    html += '<p>' + tr('armgame.choose') + '</p><button class="big go" data-arm="shutdown">' + tr('armgame.shutdown') + '<small>' + tr('armgame.shutdownSub') + '</small></button>' +
+      '<button class="big arm-intercept" data-arm="intercept"' + (!sam ? ' disabled' : '') + '>' + tr('armgame.intercept') + '<small>' + (sam ? tr('armgame.interceptSub', { n: sam.label, pts: 50 }) : tr('armgame.noSam')) + '</small></button>';
+  } else if (r.phase === 'identify') {
+    html += '<p>' + tr('armgame.identifyHelp') + '</p><div class="arm-scope arm-scope-small" aria-label="Radar emitter scope"><i class="arm-scope-ring ring-a"></i><i class="arm-scope-ring ring-b"></i><i class="arm-scope-cross"></i><i class="arm-scope-sweep"></i><i class="arm-radar-echo echo-a"></i><i class="arm-radar-echo echo-b"></i><i class="arm-radar-echo echo-c"></i><span class="arm-scope-label">PPI · 80 NM · SEARCH</span></div><div class="arm-contacts">' + [0, 1, 2].map(i => '<button class="arm-contact-row" data-arm="source" data-track="' + i + '"><b>TRK-' + String(i + 1).padStart(2, '0') + '</b><span>BRG ' + String((r.bearing + i * 37) % 360).padStart(3, '0') + '° · ' + r.shutdownRanges[i] + ' NM</span><em><i style="width:' + r.shutdownPowers[i] + '%"></i></em></button>').join('') + '</div>';
+  } else if (r.phase === 'standby') {
+    const i = r.hotTrack;
+    html += '<p>' + tr('armgame.emconHelp') + '</p><div class="arm-console"><div><span>SELECTED TRACK</span><b>TRK-' + String(i + 1).padStart(2, '0') + '</b></div><div><span>EMITTER MODE</span><b class="arm-mode">SEARCH / CONTINUOUS</b></div><div><span>SIGNAL LEVEL</span><b class="arm-signal">' + r.shutdownPowers[i] + '%</b></div></div><button class="big arm-standby" data-arm="standby">' + tr('armgame.emcon') + '<small>' + tr('armgame.standby') + '</small></button>';
+  } else {
+    html += '<p>' + tr('armgame.trackHelp') + '</p><div class="arm-scope" aria-label="Radar tracking scope"><i class="arm-scope-ring ring-a"></i><i class="arm-scope-ring ring-b"></i><i class="arm-scope-cross"></i><i class="arm-scope-sweep"></i><i class="arm-contact"></i><i class="arm-track-cursor" style="left:' + (r.trackX * 100) + '%;top:' + (r.trackY * 100) + '%"><b></b></i><span class="arm-scope-label">ARM · TRACK</span></div><div class="arm-lock"><span>' + tr('armgame.lock') + '</span><b id="arm-lock-value">' + Math.round(r.lock) + '%</b><i><em id="arm-lock-bar" style="width:' + r.lock + '%"></em></i></div>';
+  }
+  html += '<button class="pbtn" data-a="arm-ignore">' + tr('armgame.ignore') + '</button></div>';
+  const overlay = showOverlay(html);
+  overlay.addEventListener('click', onArmResponseClick);
+  if (r.phase === 'intercept') {
+    const scope = $('.arm-scope', overlay), cursor = $('.arm-track-cursor', scope);
+    const track = e => {
+      const rect = scope.getBoundingClientRect();
+      r.trackX = clamp((e.clientX - rect.left) / rect.width, 0, 1);
+      r.trackY = clamp((e.clientY - rect.top) / rect.height, 0, 1);
+      cursor.style.left = (r.trackX * 100) + '%'; cursor.style.top = (r.trackY * 100) + '%';
+    };
+    scope.addEventListener('pointerdown', e => { scope.setPointerCapture(e.pointerId); track(e); });
+    scope.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') track(e); });
+  }
+}
+function onArmResponseClick(e) {
+  const r = G && G.armResponse; if (!r) return;
+  const b = e.target.closest('[data-arm], [data-wire-side], [data-a="arm-ignore"]'); if (!b || b.disabled) return;
+  if (b.dataset.a === 'arm-ignore') { finishArmResponse(); return; }
+  if (b.dataset.arm === 'shutdown') { r.phase = 'identify'; renderArmResponse(); return; }
+  if (b.dataset.arm === 'intercept') { if (!armInterceptor(r.threat)) return; r.phase = 'intercept'; r.lastLockTick = performance.now(); renderArmResponse(); return; }
+  if (b.dataset.arm === 'source') {
+    if (Number(b.dataset.track) === r.hotTrack) { r.phase = 'standby'; renderArmResponse(); }
+    else { r.remaining -= 1.8; b.classList.add('arm-wrong'); setTimeout(() => b.isConnected && b.classList.remove('arm-wrong'), 350); }
+    return;
+  }
+  if (b.dataset.arm === 'standby') { if (isEmitting(r.threat.target)) toggleEmit(r.threat.target); SND.ping(); finishArmResponse(); return; }
+}
+function finishArmResponse() {
+  if (!G || !G.armResponse) return;
+  G.armResponse = null; $('#overlay').classList.add('hidden');
+  beginArmResponse();
+}
+function updateArmResponse(dt) {
+  if (!G || !G.armResponse) return;
+  const r = G.armResponse; r.remaining -= dt;
+  if (r.phase === 'identify') {
+    const now = performance.now();
+    if (now >= r.nextSignalNoise) {
+      r.nextSignalNoise = now + 145 + Math.random() * 115;
+      const rows = $$('.arm-contact-row');
+      r.signalReadings = r.signalReadings.map((value, i) => clamp(value + (r.shutdownPowers[i] - value) * .16 + (Math.random() - .5) * 26, 8, 99));
+      rows.forEach((row, i) => { const signalBar = $('em i', row); if (signalBar) signalBar.style.width = r.signalReadings[i] + '%'; });
+    }
+  }
+  if (r.phase === 'intercept') {
+    const now = performance.now(), realDt = Math.min(.1, Math.max(0, (now - (r.lastLockTick || now)) / 1000)); r.lastLockTick = now;
+    const scope = $('.arm-scope'), contact = scope && $('.arm-contact', scope), cursor = scope && $('.arm-track-cursor', scope);
+    if (contact && cursor) {
+      const a = contact.getBoundingClientRect(), b = cursor.getBoundingClientRect();
+      const d = Math.hypot((a.left + a.width / 2) - (b.left + b.width / 2), (a.top + a.height / 2) - (b.top + b.height / 2));
+      r.lock = clamp(r.lock + (d < 25 ? realDt * 55 : -realDt * 28), 0, 100);
+      const pct = $('#arm-lock-value'), bar = $('#arm-lock-bar'); if (pct) pct.textContent = Math.round(r.lock) + '%'; if (bar) bar.style.width = r.lock + '%';
+      if (r.lock >= 100) { const t = r.threat, u = armInterceptor(t); if (!u) { finishArmResponse(); return; } u.ammo--; u.cool = u.def.reload * (1 - .06 * U('reload')); G.stats.fired++; G.stats.spent += u.def.mcost; if (u.ammo === 0) { G.stats.dry++; log(tr('log.dry', { n: u.def.short + '-' + u.n }), 'bad'); } else if (!u.low && u.ammo <= u.max * .25) { u.low = true; log(tr('log.low', { n: u.def.short + '-' + u.n }), 'warn'); } G.stats.armInterceptBonus += 50; killThreat(t, u.def.short); SND.ping(); finishArmResponse(); return; }
+    }
+  }
+  const label = $('#arm-time'); if (label) label.textContent = Math.max(0, r.remaining).toFixed(1) + ' s';
+  const bar = $('.arm-timer i'); if (bar) bar.style.setProperty('--left', clamp(r.remaining / r.initial * 100, 0, 100) + '%');
+  if (r.remaining <= 0) finishArmResponse();
 }
 function pickTarget(x, y, range, pkTab, roeSave) {
   let best = null, bs = 1e9;
@@ -1313,6 +1415,7 @@ function updateEvents(dt) {
   }
 }
 function step(dt) {
+  updateArmResponse(dt);
   G.t += dt; rpRec(dt);
   G.credits += G.lv.income * dt;
   for (const a of G.assets) if (a.rdown > 0) { a.rdown = Math.max(0, a.rdown - dt); if (a.rdown === 0) log(tr('log.radarUp', { n: a.name }), 'good'); }
@@ -1320,7 +1423,7 @@ function step(dt) {
   while (G.waveIdx < G.lv.waves.length && G.t >= G.lv.waves[G.waveIdx].t) { spawnWave(G.lv.waves[G.waveIdx], G.waveIdx); G.waveIdx++; }
   for (let i = G.pending.length - 1; i >= 0; i--) {
     const p = G.pending[i]; p.delay -= dt;
-    if (p.delay <= 0) { if (p.site.alive) spawnThreat(p.kind, p.site, p.wave, p.target, p.evasive); G.pending.splice(i, 1); }
+    if (p.delay <= 0) { if (p.site.alive) spawnThreat(p.kind, p.site, p.wave, p.target, p.evasive, p.detectionMultiplier); G.pending.splice(i, 1); }
   }
   for (const t of G.threats) {
     if (!t.alive) continue;
@@ -1660,6 +1763,20 @@ function resize() {
   renderBG();
 }
 function polyPath(c, poly) { c.beginPath(); poly.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); }
+function drawPlaceLabels(c, places, project, fontSize, radius) {
+  if (!places || !places.length) return;
+  c.save(); c.font = '700 ' + fontSize + 'px ui-monospace,Consolas,monospace'; c.lineWidth = Math.max(2, fontSize * .28); c.textBaseline = 'middle';
+  for (const place of places) {
+    const p = project(place.lat, place.lon), o = place.offset || [0, 0], q = project(place.lat + o[1], place.lon + o[0]);
+    const right = o[0] >= 0; c.textAlign = right ? 'left' : 'right';
+    c.strokeStyle = 'rgba(4,8,12,.95)'; c.fillStyle = place.owner === 'england' ? '#ff9a9a' : '#78c2ff';
+    c.beginPath(); c.arc(p[0], p[1], radius, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0] + (right ? -3 : 3), q[1]); c.strokeStyle = 'rgba(220,235,245,.62)'; c.lineWidth = Math.max(1, fontSize * .08); c.stroke();
+    const text = ht(place.key) || place.name || place.id, x = q[0] + (right ? 4 : -4);
+    c.lineWidth = Math.max(2, fontSize * .28); c.strokeText(text, x, q[1]); c.fillText(text, x, q[1]);
+  }
+  c.restore();
+}
 function renderBG() {
   bg.width = cv.width; bg.height = cv.height;
   const c = bg.getContext('2d');
@@ -1690,6 +1807,7 @@ function renderBG() {
     }
     c.textAlign = 'center'; c.font = '600 ' + (13 / view.s) + 'px ui-monospace,Consolas,monospace';
     for (const co of MAP.countries) if (co.lab && !co.noLab) { c.fillStyle = co.s === 'f' ? 'rgba(120,190,255,.38)' : co.s === 'h' ? 'rgba(255,120,120,.42)' : 'rgba(150,170,185,.3)'; c.fillText(cname(co), co.lab[0], co.lab[1]); }
+    drawPlaceLabels(c, T.labels, (lat, lon) => MAP.proj(lat, lon), 11 / view.s, 2.5 / view.s);
   }
   c.restore();
   c.strokeStyle = 'rgba(120,160,190,.35)'; c.lineWidth = 1.5 / view.s; c.strokeRect(0, 0, WW, WH);
@@ -2274,7 +2392,7 @@ function endMode(win) {
   if (G.mode === 'hist') return endHist(win);
   if (G.mode === 'tut') { coachEnd(false); if (win) { SND.win && SND.win(); } setTimeout(() => showTutEnd(win), win ? 700 : 900); return; }
   const s = G.stats, m = G.mode, p = progress(), ig = Math.round(integrity());
-  const score = Math.round(s.kills * 10 + s.cleanWaves * 60 + (m === 'endless' ? G.waveIdx * 40 : win ? 500 + ig * 8 : 0));
+  const score = Math.round(s.kills * 10 + s.armInterceptBonus + s.cleanWaves * 60 + (m === 'endless' ? G.waveIdx * 40 : win ? 500 + ig * 8 : 0));
   let pm = Math.floor(s.kills / 8), rank = 0, first = false, newBest = false;
   const L = p.life, add = (k, v) => { L[k] = (L[k] || 0) + v; };
   add('played', 1); add('kills', s.kills); add('bal', s.killKind.ballistic || 0); add('cruise', s.killKind.cruise || 0); add('drone', s.killKind.drone || 0); add('arm', s.killKind.arm || 0);
@@ -2421,13 +2539,20 @@ const MONTHS = { es: ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'S
 const ht = o => o == null ? '' : typeof o === 'string' ? o : (o[I18N.lang] || o.en || o.es || '');
 const hdate = d => (d[2] ? d[2] + ' ' : '') + (d[1] ? (MONTHS[I18N.lang] || MONTHS.en)[d[1] - 1] + ' ' : '') + d[0];
 const histOpen = () => /[?&]unlock/.test(location.search);
-function histGet(id) { const p = progress(); p.hist = p.hist || {}; const h = p.hist[id] = p.hist[id] || {}; h.stars = h.stars || {}; h.best = h.best || {}; h.up = h.up || {}; h.cp = h.cp || 0; return { p, h }; }
+function histGet(id) { const p = progress(); p.hist = p.hist || {}; const h = p.hist[id] = p.hist[id] || {}; h.stars = h.stars || {}; h.best = h.best || {}; h.up = h.up || {}; h.outcomes = h.outcomes || {}; h.cp = h.cp || 0; return { p, h }; }
 const histPaid = (C, m) => m > C.free && !Store.camp(C.id);   // las primeras C.free misiones son gratis; el resto es de pago
-const histUnlocked = (C, m, h) => !histPaid(C, m) && (histOpen() || m === 1 || (h.stars[m - 1] || 0) > 0);
+const histUnlocked = (C, m, h) => {
+  if (histPaid(C, m)) return false;
+  if (histOpen()) return true;
+  const ms = C.missions[m - 1];
+  if (!C.fictional) return m === 1 || (h.stars[m - 1] || 0) > 0;
+  if (!ms) return false;
+  return (ms.requires || []).every(n => (h.stars[n] || 0) > 0) && (!ms.requiresAny || ms.requiresAny.some(n => (h.stars[n] || 0) > 0)) && (!ms.route || (h.outcomes[ms.route.from] || []).includes(ms.route.tag));
+};
 function histLevel(cfg) {
-  const C = HIST[cfg.camp], ms = C.missions[cfg.m - 1], base = HMAPS[C.map], DF = DIFF[SET.diff] || DIFF.normal;
+  const C = HIST[cfg.camp], ms = C.missions[cfg.m - 1], mapId = ms.map || (ms.view[0] < 31 ? (C.side === 'england' ? 'iberia_canary_england' : 'iberia_canary_spain') : C.map), base = HMAPS[mapId], DF = DIFF[SET.diff] || DIFF.normal;
   const [latC, lonC, span] = ms.view, kx = 1000 / span, ky = kx / Math.cos(latC * Math.PI / 180);
-  const tobj = Object.assign({}, base, { latC, lonC, lonSpan: span, kx, ky, front: ms.front, sites: [], assets: ms.as.map((a, i) => ({ id: 'a' + i, name: a[0], type: a[1], lat: a[2], lon: a[3] })) });
+  const tobj = Object.assign({}, base, { latC, lonC, lonSpan: span, kx, ky, front: ms.front, labels: C.landmarks || [], sites: [], assets: ms.as.map((a, i) => ({ id: 'a' + i, name: a[0], type: a[1], lat: a[2], lon: a[3], owner: a[4] || C.side || null })) });
   const w = ms.w, pts = { drone: 1, decoy: .5, cruise: 4, ballistic: 8 }, kinds = ['drone', 'decoy', 'cruise', 'ballistic'], sum = w.mix.reduce((a, b) => a + b, 0), waves = [], old = LRND;
   LRND = mulberry(7000 + cfg.m * 31);
   try {
@@ -2446,7 +2571,7 @@ function histLevel(cfg) {
   if (m >= 19) events.push({ t: 205, kind: 'jam' });
   events.sort((a, b) => a.t - b.t);
   return { diff: SET.diff, weather: ms.wx, evasive: 0, events, rule: null, endless: false, pmMul: 1, n: m, theater: 0, tobj, get name() { return ht(ms.name); }, waves, spawnWin: 236, nSites: ms.sites.length, siteList: ms.sites,
-    notes: ms.notes, goal: ms.goal || null, lim: ms.lim || 1, credits: Math.round(ms.cr * DF.cred), income: ms.inc, siteDef: ms.def, fleet: Object.assign({}, ms.fleet), hist: { camp: cfg.camp, m } };
+    notes: ms.notes, goal: ms.goal || null, lim: ms.lim || 1, credits: Math.round(ms.cr * DF.cred), income: ms.inc, siteDef: ms.def, fleet: Object.assign({}, ms.fleet), stealth: ms.stealth || null, hist: { camp: cfg.camp, m } };
 }
 function histIntro() {
   const C = HIST[G.hist.camp], ms = C.missions[G.hist.m - 1];
@@ -2457,30 +2582,37 @@ function histIntro() {
 const histImg = (C, k) => { const cr = (window.C2_PHOTOS && C2_PHOTOS[C.id] && C2_PHOTOS[C.id][k]) || (C.photos && C.photos[k]); return cr ? '<figure class="himg" hidden><img alt="" src="hist/img/' + C.id + '_' + k + '.jpg" onload="this.parentNode.hidden=false" onerror="this.parentNode.remove()"><figcaption>' + cr + '</figcaption></figure>' : ''; };
 const histEraName = (C, k) => ht(C.era.str[k]) || k;
 function drawMiniH(cv2, C, ms) {   // mapa del briefing: costas, frente, activos propios (azul) y aeródromos hostiles (rojo; ámbar si es santuario)
-  const base = HMAPS[C.map], [latC, lonC, span] = ms.view, kx = 1000 / span, ky = kx / Math.cos(latC * Math.PI / 180);
-  const T = Object.assign({}, base, { latC, lonC, kx, ky, sites: [] });
+  const mapId = ms.map || (ms.view[0] < 31 ? (C.side === 'england' ? 'iberia_canary_england' : 'iberia_canary_spain') : C.map), base = HMAPS[mapId], [latC, lonC, span] = ms.view, kx = 1000 / span, ky = kx / Math.cos(latC * Math.PI / 180);
+  const T = Object.assign({}, base, { latC, lonC, kx, ky, labels: C.landmarks || [], sites: [] });
   drawMini(cv2, T, '');
   const c = cv2.getContext('2d'), W = cv2.width, H = cv2.height, sx = W / 1000, sy = H / 600;
   const pr = (lat, lon) => [(500 + (lon - lonC) * kx) * sx, (300 - (lat - latC) * ky) * sy];
   if (ms.front) { c.save(); c.setLineDash([6, 4]); c.strokeStyle = 'rgba(255,120,100,.9)'; c.lineWidth = 1.6; c.beginPath(); ms.front.forEach((q, i) => { const p = pr(q[0], q[1]); i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); }); c.stroke(); c.restore(); }
   c.font = '10px ui-monospace,monospace'; c.textAlign = 'center';
-  for (const a of ms.as) { const p = pr(a[2], a[3]); c.fillStyle = a[1] === 'capital' ? '#ffd84a' : '#3ea6ff'; c.beginPath(); c.arc(p[0], p[1], a[1] === 'capital' ? 5 : 3.5, 0, 7); c.fill(); }
+  for (const a of ms.as) { const p = pr(a[2], a[3]); c.fillStyle = a[4] === 'england' ? '#ff7777' : a[4] === 'spain' ? '#3ea6ff' : (a[1] === 'capital' ? '#ffd84a' : '#3ea6ff'); c.beginPath(); c.arc(p[0], p[1], a[1] === 'capital' ? 5 : 3.5, 0, 7); c.fill(); }
   for (const s of ms.sites) { const p = pr(s[1], s[2]); if (p[0] < 0 || p[0] > W || p[1] < 0 || p[1] > H) continue; c.strokeStyle = s[3] ? '#ffb020' : '#ff5a5a'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(p[0], p[1] - 5); c.lineTo(p[0] + 5, p[1]); c.lineTo(p[0], p[1] + 5); c.lineTo(p[0] - 5, p[1]); c.closePath(); c.stroke(); }
 }
 function showHist() {
   if (G) G.speed = 0;
-  const ids = Object.keys(HIST);
+  const ids = Object.keys(HIST).filter(id => !HIST[id].fictional);
   const o = showOverlay('<h2>' + tr('h.title') + '</h2><p>' + tr('h.sub') + '</p>' + ids.map(id => {
     const C = HIST[id], { h } = histGet(id), done = Object.values(h.stars).filter(v => v > 0).length, st = Object.values(h.stars).reduce((a, b) => a + b, 0);
     return '<button class="big mcard go" data-c="' + id + '"><b>' + ht(C.name) + ' · ' + C.years + '</b><small>' + ht(C.sub) + '</small><em>' + tr('h.done', { a: done, b: C.missions.length, s: st, t: C.missions.length * 3 }) + '</em></button>';
   }).join('') + '<p class="sub">' + tr('h.soon') + '</p><button class="big" data-a="back">' + tr('back.menu') + '</button>');
   $$('[data-c]', o).forEach(b => b.onclick = () => showCamp(b.dataset.c)); $('[data-a=back]', o).onclick = showMenu;
 }
+function showIberia() {
+  const label = I18N.lang === 'es' ? 'Elige tu mando' : 'Choose your command';
+  const o = showOverlay('<h2>' + tr('iberia.title') + '</h2><p class="sub">' + label + '</p><div class="hbox">' + tr('iberia.fictionNotice') + '</div>' +
+    '<button class="big go" data-c="iberia_spain"><b>🇪🇸 ' + tr('iberia.spain') + '</b><small>' + tr('iberia.spainSub') + '</small></button>' +
+    '<button class="big" data-c="iberia_england"><b>🇬🇧 ' + tr('iberia.england') + '</b><small>' + tr('iberia.englandSub') + '</small></button><button class="big" data-a="back">' + tr('back.menu') + '</button>');
+  $$('[data-c]', o).forEach(b => b.onclick = () => showCamp(b.dataset.c)); $('[data-a=back]', o).onclick = showMenu;
+}
 function showCamp(id) {
   const C = HIST[id], { h } = histGet(id), done = Object.values(h.stars).filter(v => v > 0).length, st = Object.values(h.stars).reduce((a, b) => a + b, 0);
-  let nextM = 0; for (let m = 1; m <= C.missions.length; m++) if (!(h.stars[m] > 0)) { nextM = m; break; }
+  let nextM = 0; for (let m = 1; m <= C.missions.length; m++) if (histUnlocked(C, m, h) && !(h.stars[m] > 0)) { nextM = m; break; }
   let html = '<h2>' + ht(C.name) + ' · ' + C.years + '</h2><div class="hbox">' + ht(C.intro) + '</div><div class="kv"><span>' + tr('h.missions') + '</span><span class="amber">' + done + '/' + C.missions.length + '</span><span>' + tr('lv.stars') + '</span><span>' + st + '/' + C.missions.length * 3 + '</span></div>' +
-    '<button class="big" data-a="arch">📖 ' + tr('h.arch') + '</button><button class="big" data-a="hupg">🛠 ' + tr('h.upg') + ' · ' + h.cp + ' ' + tr('unit.pm') + '</button>' + (Store.camp(id) ? '' : '<button class="big go" data-a="buy">🔒 ' + tr('h.buy', { p: Store.price('c2hell_camp_' + id), f: C.free }) + '</button>');
+    (C.fictional ? '<div class="hbox"><b>' + tr('iberia.fictionNotice') + '</b></div>' : '<button class="big" data-a="arch">📖 ' + tr('h.arch') + '</button><button class="big" data-a="hupg">🛠 ' + tr('h.upg') + ' · ' + h.cp + ' ' + tr('unit.pm') + '</button>' + (Store.camp(id) ? '' : '<button class="big go" data-a="buy">🔒 ' + tr('h.buy', { p: Store.price('c2hell_camp_' + id), f: C.free }) + '</button>'));
   { const ac = Object.entries(h.aces || {}).sort((a, b) => b[1] - a[1]).slice(0, 6); if (ac.length) html += '<div class="hbox"><b>' + tr('h.aces') + '</b><br>' + ac.map(([n, k]) => '«' + n + '» ' + k + (k >= 5 ? ' ★ ' + tr('h.ace') : '')).join(' · ') + '</div>'; }
   if (C.ribbons) html += '<div class="hbox"><b>🎖 ' + tr('h.ribbons') + '</b>' + C.ribbons.map(r => ribbonHtml(C, r, !!(h.rib || {})[r.id])).join('') + '</div>';
   C.chapters.forEach((ch, ci) => {
@@ -2493,8 +2625,8 @@ function showCamp(id) {
   html += '<button class="big" data-a="back">' + tr('back') + '</button>';
   const o = showOverlay(html);
   $$('[data-m]', o).forEach(b => b.onclick = () => { const m = +b.dataset.m; if (histPaid(C, m)) return showStore(() => showCamp(id)); if (!histUnlocked(C, m, h)) return toast(tr('h.locked'), 'warn'); showHistBrief(id, m); });
-  $('[data-a=hupg]', o).onclick = () => showUpgrades(() => showCamp(id), id); if ($('[data-a=buy]', o)) $('[data-a=buy]', o).onclick = () => showStore(() => showCamp(id));
-  $('[data-a=arch]', o).onclick = () => showArchive(id); $('[data-a=back]', o).onclick = showHist;
+  if ($('[data-a=hupg]', o)) $('[data-a=hupg]', o).onclick = () => showUpgrades(() => showCamp(id), id); if ($('[data-a=buy]', o)) $('[data-a=buy]', o).onclick = () => showStore(() => showCamp(id));
+  if ($('[data-a=arch]', o)) $('[data-a=arch]', o).onclick = () => showArchive(id); $('[data-a=back]', o).onclick = C.fictional ? showIberia : showHist;
   const nb = $('.mrow2.go', o); if (nb && nb.scrollIntoView) setTimeout(() => nb.scrollIntoView({ block: 'center' }), 30);
 }
 function showHistBrief(id, m) {
@@ -2509,7 +2641,7 @@ function showHistBrief(id, m) {
     '<div class="hbox"><b>' + tr('h.sit') + '</b><br>' + ht(ms.ctx) + '</div><div class="hbox obj"><b>' + tr('h.obj') + '</b><br>' + ht(ms.obj) + (ms.goal && ms.goal.t !== 'survive' ? '<br><b class="amber">★ ' + tr('goal.b.' + ms.goal.t, { n: ms.goal.n, m: ms.goal.min, a: ms.goal.a != null ? ht(ms.as[ms.goal.a][0]) : '' }) + '</b>' : '') + '</div>' +
     '<div class="kv"><span>' + tr('br.dur') + '</span><span>~5:00</span><span>' + tr('br.waves') + '</span><span>' + lv.waves.length + '</span><span>' + tr('br.sites') + '</span><span>' + lv.nSites + '</span><span>' + tr('br.credits') + '</span><span>' + lv.credits + '</span><span>' + tr('br.weather') + '</span><span>' + tr(lv.weather === 'clear' ? 'wx.clear' : 'wx.' + lv.weather) + '</span></div>' +
     '<div class="sub">' + tr('h.enemy') + '</div><div class="kv">' + enemy + '</div>' + (nw.length ? '<div class="unls"><div class="unl"><span class="nb">' + tr('h.newunit') + '</span><b>' + nw.join(' · ') + '</b></div></div>' : '') +
-    diffSeg + '<p class="sub">' + tr('h.disc') + '</p><button class="big go" data-a="go">' + tr('h.start') + '</button><button class="big" data-a="back">' + tr('h.back') + '</button>');
+    diffSeg + '<p class="sub">' + (C.fictional ? tr('iberia.fictionNotice') : tr('h.disc')) + '</p><button class="big go" data-a="go">' + tr('h.start') + '</button><button class="big" data-a="back">' + tr('h.back') + '</button>');
   drawMiniH($('#hmini', o), C, ms);
   $('[data-a=go]', o).onclick = () => newGame(m, { mode: 'hist', camp: id, m }); $('[data-a=back]', o).onclick = () => showCamp(id);
   $$('[data-d]', o).forEach(b => b.onclick = () => { SET.diff = b.dataset.d; saveSet(); showHistBrief(id, m); });
@@ -2519,7 +2651,7 @@ function endHist(win) {
   const { p, h } = histGet(id);
   if (win && ERA && ERA.callsigns) { h.aces = h.aces || {}; for (const q of G.air) if (q.call && q.kills) h.aces[q.call] = (h.aces[q.call] || 0) + q.kills; }
   const prevSt = h.stars[m] || 0, gain = win ? (prevSt ? 5 * Math.max(0, st - prevSt) : 10 + 10 * st) : 0; h.cp += gain;
-  if (win) { h.stars[m] = Math.max(h.stars[m] || 0, st); const b = h.best[m]; if (!b || ig > b.ig) h.best[m] = { ig, time: Math.round(G.t) }; }
+  if (win) { h.stars[m] = Math.max(h.stars[m] || 0, st); const b = h.best[m]; if (!b || ig > b.ig) h.best[m] = { ig, time: Math.round(G.t) }; if (C.fictional && C.missions[m - 1].outcomes) { const tags = C.missions[m - 1].outcomes.filter(q => (q.minStars == null || st >= q.minStars) && (q.maxStars == null || st <= q.maxStars)).map(q => q.tag); h.outcomes[m] = Array.from(new Set([...(h.outcomes[m] || []), ...tags])); } }
   const fresh = win ? ribbonsNew(C, h) : []; savePut(p); Net.event('hist_end', { camp: id, m, win, st, ig, t: Math.round(G.t) });
   const top = G.air.filter(q => q.call && q.kills).sort((a, b) => b.kills - a.kills)[0], d = { win, st, ig, first, id, m, gain, why: G.goalFail, rib: fresh.map(r => r.id), top: top && { n: top.call, k: top.kills, l: top.label }, lost: G.air.filter(q => q.dead && q.call).map(q => q.call) };
   if (win) startVictory(d, () => showHistEnd(d)); else { SND.lose(); buzz(120); VO.say('lose', null, true, 500); setTimeout(() => showHistEnd(d), 900); }
@@ -2551,7 +2683,7 @@ function reportCard(d) {
   c.font = '600 38px ' + mono; c.fillStyle = '#d3e6f2'; const rows = [[tr('end.integ'), d.ig + '%'], [tr('end.kills'), String(G.stats.kills)], [tr('end.airLost'), String(G.stats.airLost)]]; if (d.top) rows.push([tr('h.top'), d.top.n + ' ✦' + d.top.k]);
   rows.forEach((r, i) => { c.fillStyle = '#7390a3'; c.fillText(r[0], 80, y + 240 + i * 58); c.fillStyle = '#d3e6f2'; c.textAlign = 'right'; c.fillText(r[1], 1000, y + 240 + i * 58); c.textAlign = 'left'; });
   const y2 = y + 260 + rows.length * 58;
-  c.fillStyle = acc; c.font = '700 30px ' + mono; c.fillText(tr('h.real').toUpperCase(), 80, y2);
+  c.fillStyle = acc; c.font = '700 30px ' + mono; c.fillText((C.fictional ? tr('iberia.outcome') : tr('h.real')).toUpperCase(), 80, y2);
   c.fillStyle = '#cfe3f1'; c.font = '30px Georgia,serif'; const y3 = wrap(ht(ms.out), 80, y2 + 50, 920, 42, 6);
   c.fillStyle = acc; c.font = '700 30px ' + mono; c.fillText(tr('h.fact').toUpperCase(), 80, y3 + 30); c.fillStyle = '#cfe3f1'; c.font = '30px Georgia,serif'; wrap(ht(ms.fact), 80, y3 + 80, 920, 42, 4);
   c.fillStyle = '#7390a3'; c.font = '26px ' + mono; c.fillText('C2 HELL · ' + '#C2HELL', 80, 1290);
@@ -2565,15 +2697,17 @@ function shareReport(d) {
   }, 'image/png');
 }
 function showHistEnd(d) {
-  const s = G.stats, C = HIST[d.id], ms = C.missions[d.m - 1], U = ms.unit && C.units[ms.unit], last = d.m === C.missions.length;
+  const s = G.stats, C = HIST[d.id], ms = C.missions[d.m - 1], U = ms.unit && C.units[ms.unit], { h } = histGet(d.id);
+  let nextM = 0; if (C.fictional && d.win) for (let n = 1; n <= C.missions.length; n++) if (histUnlocked(C, n, h) && !(h.stars[n] > 0)) { nextM = n; break; }
+  const last = C.fictional ? !nextM : d.m === C.missions.length;
   const starsH = d.win ? '<div class="stars">' + [0, 1, 2].map(i => '<span class="sx' + (i < d.st ? ' fill on' : '') + '">★</span>').join('') + '</div>' : '';
   const card = d.win && U ? '<div class="unls"><div class="unl gold"><span class="nb">📖 ' + tr('h.card') + '</span><b>' + ht(U.name) + '</b><small>' + (U.sp && U.sp !== '—' ? ht(U.sp) + '<br>' : '') + ht(U.d) + '</small>' + histImg(C, ms.unit) + '</div></div>' : '';
   const o = showOverlay('<h2 class="stamp ' + (d.win ? 'win' : 'lose') + '">' + (d.win ? tr('end.win') : tr('end.lose')) + '</h2>' + (d.why ? '<div class="hbox bad"><b>' + tr('goal.fail.' + d.why) + '</b></div>' : '') + starsH +
     '<div class="kv"><span>' + tr('end.integ') + '</span><span>' + d.ig + '%</span><span>' + tr('end.kills') + '</span><span>' + s.kills + '</span><span>' + tr('end.leaked') + '</span><span>' + s.leaked + '</span><span>' + tr('end.airLost') + '</span><span>' + s.airLost + '</span><span>' + tr('pz.time') + '</span><span>' + mmss(G.t) + '</span></div>' +
-    (d.gain ? '<div class="hbox cpg"><b>+' + d.gain + ' ' + tr('h.cp') + '</b></div>' : '') + (d.rib && d.rib.length ? '<div class="hbox gold"><b>🎖 ' + tr('h.ribNew') + '</b>' + d.rib.map(id => ribbonHtml(C, C.ribbons.find(r => r.id === id), true)).join('') + '</div>' : '') + (d.top ? '<div class="hbox"><b>' + tr('h.top') + '</b><br>' + d.top.l + ' «' + d.top.n + '» · ' + '✦'.repeat(Math.min(d.top.k, 10)) + ' ' + d.top.k + (d.lost.length ? '<br><span class="dim">' + tr('h.lost') + ': ' + d.lost.join(', ') + '</span>' : '') + '</div>' : '') + '<div class="hbox"><b>' + tr('h.real') + ' · ' + hdate(ms.date) + '</b><br>' + ht(ms.out) + '</div><div class="hbox fact"><b>' + tr('h.fact') + '</b><br>' + ht(ms.fact) + '</div>' + card +
-    '<div class="endbtns">' + (d.win ? '<button class="big" data-a="share">📤 ' + tr('h.share') + '</button>' : '') + (d.win ? '<button class="big go" data-a="next">' + (last ? tr('h.epi') : tr('h.next')) + '</button>' : '') + '<button class="big' + (d.win ? '' : ' go') + '" data-a="retry">' + tr('end.retry') + '</button><button class="big" data-a="camp">' + tr('h.back') + '</button></div>');
+    (d.gain ? '<div class="hbox cpg"><b>+' + d.gain + ' ' + tr('h.cp') + '</b></div>' : '') + (d.rib && d.rib.length ? '<div class="hbox gold"><b>🎖 ' + tr('h.ribNew') + '</b>' + d.rib.map(id => ribbonHtml(C, C.ribbons.find(r => r.id === id), true)).join('') + '</div>' : '') + (d.top ? '<div class="hbox"><b>' + tr('h.top') + '</b><br>' + d.top.l + ' «' + d.top.n + '» · ' + '✦'.repeat(Math.min(d.top.k, 10)) + ' ' + d.top.k + (d.lost.length ? '<br><span class="dim">' + tr('h.lost') + ': ' + d.lost.join(', ') + '</span>' : '') + '</div>' : '') + '<div class="hbox"><b>' + (C.fictional ? tr('iberia.outcome') : tr('h.real')) + ' · ' + hdate(ms.date) + '</b><br>' + ht(ms.out) + '</div><div class="hbox fact"><b>' + tr('h.fact') + '</b><br>' + ht(ms.fact) + '</div>' + card +
+    '<div class="endbtns">' + (d.win ? '<button class="big" data-a="share">📤 ' + tr('h.share') + '</button>' : '') + (d.win ? '<button class="big go" data-a="next">' + (C.fictional ? (last ? tr('iberia.complete') : tr('h.next')) : (last ? tr('h.epi') : tr('h.next'))) + '</button>' : '') + '<button class="big' + (d.win ? '' : ' go') + '" data-a="retry">' + tr('end.retry') + '</button><button class="big" data-a="camp">' + tr('h.back') + '</button></div>');
   const q = a => $('[data-a=' + a + ']', o);
-  if (q('next')) q('next').onclick = () => last ? showHistEpi(d.id) : showHistBrief(d.id, d.m + 1);
+  if (q('next')) q('next').onclick = () => C.fictional ? (nextM ? showHistBrief(d.id, nextM) : showCamp(d.id)) : (last ? showHistEpi(d.id) : showHistBrief(d.id, d.m + 1));
   if (q('share')) q('share').onclick = () => shareReport(d);
   q('retry').onclick = () => newGame(d.m, G.cfg); q('camp').onclick = () => showCamp(d.id);
 }
@@ -2650,12 +2784,12 @@ function showMenu() {
   const hasRes = G && !G.over && !G.demo, hasStore = Store.on() && !Store.full();
   const o = showOverlay('<div class="mhead"><h1 class="title">C2<em>HELL</em></h1><div class="tag">AIR DEFENSE COMMAND &amp; CONTROL — LITE SIM</div></div>' +
     '<nav class="mnav">' + (hasRes ? tile('resume', tr('m.resume'), 'res') : '') +
-    tile('camp', tr('m.camp'), 'hero go') + tile('hist', '🎖 ' + tr('m.hist'), 'hero') +
+    tile('camp', tr('m.camp'), 'hero go') + tile('hist', '🎖 ' + tr('m.hist'), 'hero') + tile('iberia', tr('m.iberia'), 'hero') +
     '<div class="mgrid">' + tile('modes', tr('m.modes')) + tile('ach', tr('m.ach', { a: Object.keys(progress().ach).length, b: ACH.length })) + '</div>' +
     '<div class="mbar">' + tile('help', tr('m.help'), 'sm') + tile('set', tr('m.set'), 'sm') + (hasStore ? tile('store', '🔓 ' + tr('st.title'), 'sm store') : '') + '</div></nav>');
   o.firstChild.classList.add('menu'); menuRadar(o);
   if ($('[data-a=store]', o)) $('[data-a=store]', o).onclick = () => showStore(showMenu);
-  $('[data-a=camp]', o).onclick = () => { if (!SET.tutDone && !/[?&]unlock/.test(location.search)) startTutorial(); else showLevels(); }; $('[data-a=hist]', o).onclick = showHist; $('[data-a=modes]', o).onclick = showModes; $('[data-a=ach]', o).onclick = () => showAch(showMenu); $('[data-a=help]', o).onclick = () => showHelp(showMenu); $('[data-a=set]', o).onclick = () => showSettings(showMenu);
+  $('[data-a=camp]', o).onclick = () => { if (!SET.tutDone && !/[?&]unlock/.test(location.search)) startTutorial(); else showLevels(); }; $('[data-a=hist]', o).onclick = showHist; $('[data-a=iberia]', o).onclick = showIberia; $('[data-a=modes]', o).onclick = showModes; $('[data-a=ach]', o).onclick = () => showAch(showMenu); $('[data-a=help]', o).onclick = () => showHelp(showMenu); $('[data-a=set]', o).onclick = () => showSettings(showMenu);
   const r = $('[data-a=resume]', o); if (r) r.onclick = () => o.classList.add('hidden');
 }
 function drawMini(cv2, T, st) {
@@ -2670,6 +2804,7 @@ function drawMini(cv2, T, st) {
     const [f, s] = col[co.s]; c.fillStyle = f; c.strokeStyle = s; c.lineWidth = 1.2;
     for (const r of co.r) { c.beginPath(); r.forEach((q, i) => { const p = pr(q[1], q[0]); if (i) c.lineTo(p[0], p[1]); else c.moveTo(p[0], p[1]); }); c.closePath(); c.fill(); c.stroke(); }
   }
+  drawPlaceLabels(c, T.labels, pr, 10, 2.1);
   for (const q of T.sites) {
     const p = pr(q[0], q[1]); c.strokeStyle = st === 'sec' ? 'rgba(150,110,110,.7)' : st === 'lock' ? 'rgba(130,120,120,.5)' : '#ff5a5a'; c.lineWidth = 1.6; c.beginPath();
     if (st === 'sec') { c.moveTo(p[0] - 4, p[1] - 4); c.lineTo(p[0] + 4, p[1] + 4); c.moveTo(p[0] + 4, p[1] - 4); c.lineTo(p[0] - 4, p[1] + 4); }
@@ -3043,7 +3178,7 @@ function frame(now) {
   if (G && G.rp) { rpAdvance(dt); draw(); requestAnimationFrame(frame); return; }
   FXS.pulse = Math.max(0, FXS.pulse - dt * .7);
   if (G && !G.over && G.speed > 0 && !(FXS.hold > 0)) {
-    let rem = dt * G.speed * (FXS.slow > 0 ? .3 : 1);
+    let rem = dt * G.speed * (G.armResponse ? .18 / G.speed : FXS.slow > 0 ? .3 : 1);
     while (rem > 0 && !G.over) { const h = Math.min(rem, 1 / 30); step(h); rem -= h; }
   } else if (G && !G.over && FXS.hold > 0) { /* hitstop */ } else if (G && G.over) { const fd = G.victory ? dt * .5 : dt; if (G.victory) victoryTick(dt); for (const e of G.fx) e.t += fd; G.fx = G.fx.filter(e => e.t < e.dur); G.floats.forEach(f => f.t += fd); G.floats = G.floats.filter(f => f.t < 1.1); }
   FXS.shake = Math.max(0, FXS.shake - dt * 1.8); FXS.flash = Math.max(0, FXS.flash - dt * .9); FXS.lt = Math.max(0, FXS.lt - dt * 2.5);
