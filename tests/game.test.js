@@ -21,7 +21,7 @@ const BAD = () => {
 for (const l of LANGS) test('arranque limpio y sin claves de traducción a la vista · ' + l, async () => {
   const miss = new Set();
   const pg = await page('lang=' + l + '&unlock&nointro', { init: () => { let v; Object.defineProperty(window, 'I18N', { configurable: true, get: () => v, set: o => { const t = o.t; o.t = (k, p, d) => { const r = t(k, p, d); if (r === k && d === undefined && /\./.test(k)) (window.__missing = window.__missing || new Set()).add(k); return r; }; v = o; } }); } });
-  await pg.evaluate(() => { const A = __C2; A.showLevels(); A.showAch(); A.showCosmetics(); A.showModes(); A.showSettings(); A.showSaveTools(); A.showStore(); A.showHist && A.showCamp('korea'); A.showHistBrief('korea', 1); A.showArchive('korea'); A.showUpgrades(() => {}); });
+  await pg.evaluate(() => { const A = __C2; A.showLevels(); A.showAch(); A.showCosmetics(); A.showModes(); A.showSettings(); document.querySelector('[data-a=access]').click(); A.showSaveTools(); A.showStore(); A.showHist && A.showCamp('korea'); A.showHistBrief('korea', 1); A.showArchive('korea'); A.showUpgrades(() => {}); });
   await pg.evaluate(() => { const A = __C2; A.newGame(3); A.startOps(1); for (let i = 0; i < 400; i++) A.step(1 / 20); A.showPause(); });
   const m = await pg.evaluate(() => [...(window.__missing || [])]);
   assert.deepEqual(m, [], 'claves sin traducir en ' + l);
@@ -179,6 +179,72 @@ test('accesibilidad: modo daltónico y escala de interfaz', async () => {
   await pg.evaluate(() => { __C2.newGame(1); __C2.startOps(0); });
   const small = await pg.evaluate(() => [...document.querySelectorAll('#dock button, .big')].filter(b => b.offsetParent && (b.getBoundingClientRect().height < 36)).map(b => b.className + ':' + Math.round(b.getBoundingClientRect().height)).slice(0, 5));
   assert.deepEqual(small, [], 'botones demasiado pequeños para tocar'); noErrs(pg); await pg.context().close();
+});
+
+test('low vision settings render, apply, and survive reload', async () => {
+  const pg = await page('lang=en&nointro');
+  const defaults = await pg.evaluate(() => ({ contrast: __C2.SET.contrast, density: __C2.SET.infoDensity, choices: __C2.SET.choiceMode, target: __C2.SET.targetAssist, resupply: __C2.SET.autoResupply }));
+  assert.equal(defaults.contrast, 'off', 'contrast uses an explicit level');
+  assert.equal(defaults.density, 'full'); assert.equal(defaults.choices, 'all');
+  assert.equal(defaults.target, 'standard'); assert.equal(defaults.resupply, 'off');
+  await pg.evaluate(() => __C2.showSettings()); await pg.click('[data-a=access]');
+  for (const label of ['Contrast level', 'Information shown', 'Choices shown', 'Target help', 'Automatic resupply', 'Apply low vision preset']) {
+    assert.ok((await pg.locator('#overlay').innerText()).includes(label), 'accessibility settings include ' + label);
+  }
+  await pg.click('[data-a=vision-preset]');
+  const preset = await pg.evaluate(() => ({ contrast: __C2.SET.contrast, density: __C2.SET.infoDensity, choices: __C2.SET.choiceMode, target: __C2.SET.targetAssist, resupply: __C2.SET.autoResupply, ui: __C2.SET.ui, scale: __C2.SET.scale, reduced: __C2.SET.reduceMotion, captions: __C2.SET.captions }));
+  assert.deepEqual(preset, { contrast: 'extreme', density: 'focused', choices: 'essential', target: 'extra', resupply: 'low', ui: 1.3, scale: 1.25, reduced: true, captions: true });
+  assert.equal(await pg.evaluate(() => document.documentElement.dataset.contrast), 'extreme');
+  await pg.reload(); await pg.waitForFunction(() => window.__C2 && __C2.SET);
+  assert.equal(await pg.evaluate(() => __C2.SET.autoResupply), 'low');
+  await pg.evaluate(() => { const save = JSON.parse(localStorage.getItem('c2hell.save')); save.set.contrast = true; localStorage.setItem('c2hell.save', JSON.stringify(save)); location.reload(); });
+  await pg.waitForFunction(() => window.__C2 && __C2.SET.contrast === 'high');
+  noErrs(pg); await pg.context().close();
+});
+
+test('low vision contrast and focused information reach the game screen', async () => {
+  const pg = await page('lang=en&nointro');
+  await pg.evaluate(() => { const A = __C2; A.SET.contrast = 'extreme'; A.SET.infoDensity = 'focused'; A.applyA11y(); A.newGame(1); A.startOps(0); });
+  assert.equal(await pg.evaluate(() => document.documentElement.dataset.contrast), 'extreme');
+  assert.equal(await pg.evaluate(() => document.documentElement.dataset.infoDensity), 'focused');
+  assert.notEqual(await pg.locator('#log').evaluate(el => getComputedStyle(el).display), 'none');
+  const logs = await pg.locator('#log>div').evaluateAll(nodes => nodes.map(el => ({ alert: el.classList.contains('bad') || el.classList.contains('warn'), display: getComputedStyle(el).display })));
+  assert.ok(logs.filter(x => !x.alert).every(x => x.display === 'none'), 'focused view removes routine log noise');
+  assert.ok(logs.filter(x => x.alert).every(x => x.display !== 'none'), 'focused view keeps alert messages');
+  assert.notEqual(await pg.locator('#phase').evaluate(el => getComputedStyle(el).display), 'none');
+  noErrs(pg); await pg.context().close();
+});
+
+test('low vision gameplay assistance simplifies choices, widens targeting and resupplies in operations', async () => {
+  const pg = await page('lang=en&nointro');
+  const choices = await pg.evaluate(() => {
+    const A = __C2; A.newGame(3); A.SET.choiceMode = 'essential'; A.buildDock();
+    const ids = [...document.querySelectorAll('#cards .card[data-id]')].map(el => el.dataset.id);
+    const escape = document.querySelector('#cards .choice-toggle');
+    const escapeIsVisibleFirst = document.querySelector('#cards').firstElementChild === escape && escape.getBoundingClientRect().left >= document.querySelector('#cards').getBoundingClientRect().left;
+    escape.click();
+    return { ids, escapeIsVisibleFirst, restored: A.SET.choiceMode, all: document.querySelectorAll('#cards .card[data-id]').length };
+  });
+  assert.deepEqual(choices.ids, ['gun', 'shorad', 'mrad']); assert.equal(choices.escapeIsVisibleFirst, true); assert.equal(choices.restored, 'all'); assert.ok(choices.all > 3);
+  const targeting = await pg.evaluate(() => {
+    const A = __C2; A.SET.targetAssist = 'standard';
+    const t = A.G.threats.find(q => q.alive && q.tracked) || { alive: true, tracked: true, kind: 'drone', x: 450, y: 450 };
+    if (!A.G.threats.includes(t)) A.G.threats.push(t);
+    const x = t.x * A.view.s + A.view.ox, y = t.y * A.view.s + A.view.oy;
+    const D = A.SAM.gun, standard = A.pickTargetFor(D, x + 60, y);
+    A.SET.targetAssist = 'extra'; const extra = A.pickTargetFor(D, x + 60, y);
+    return { standard: !!standard, extra: !!extra };
+  });
+  assert.deepEqual(targeting, { standard: false, extra: true });
+  const restock = await pg.evaluate(() => {
+    const A = __C2; A.SET.autoResupply = 'low';
+    const u = { def: A.SAM.gun, ammo: 20, max: 90, low: true }; A.G.units.push(u); A.G.credits = 500;
+    A.G.phase = 'prep'; A.autoResupplyTick(); const prepAmmo = u.ammo;
+    A.G.phase = 'ops'; A.autoResupplyTick();
+    return { prepAmmo, ammo: u.ammo, credits: A.G.credits };
+  });
+  assert.equal(restock.prepAmmo, 20, 'automatic restock only runs during operations'); assert.equal(restock.ammo, 90); assert.ok(restock.credits < 500);
+  noErrs(pg); await pg.context().close();
 });
 
 // ---- intro ----

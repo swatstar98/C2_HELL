@@ -24,7 +24,7 @@ const tr = (k, p, d) => {
 };
 const C = { blue: '#3ea6ff', red: '#ff4d4d', cyan: '#4fe0e8', amber: '#ffb020', green: '#35d07f', dim: '#7390a3' }, C0 = Object.assign({}, C);
 /* Piel de época (ERA.skin): paleta cálida del mapa, radar en fósforo verde, viñeta y líneas de barrido. Solo cambia el fondo y el acento; el azul/rojo de bandos se mantiene. */
-function skinApply(sk) { document.body.classList.toggle('s50', !!sk); C.cyan = (sk && sk.cyan) || C0.cyan; }
+function skinApply(sk) { document.body.classList.toggle('s50', !!sk); C.cyan = SET && SET.contrast === 'extreme' ? '#00e5ff' : (sk && sk.cyan) || C0.cyan; }
 
 /* ============================ DEFINICIONES ============================ */
 const SAM = {
@@ -238,13 +238,29 @@ function saveGet() {
   return o;
 }
 function savePut(o) { try { if (!(o.v > SAVE_V)) o.v = SAVE_V; localStorage.setItem('c2hell.save', JSON.stringify(o)); } catch (e) { /* sin almacenamiento */ } }
-const SET = Object.assign({ snd: true, vib: true, rings: true, scale: 1, tutDone: false, cos: {}, diff: 'normal', music: true, voice: true, cb: false, ui: 1, ap: false, online: false, nick: '' }, saveGet().set || {});
+const SET = Object.assign({ snd: true, vib: true, rings: true, scale: 1, tutDone: false, cos: {}, diff: 'normal', music: true, voice: true, cb: false, ui: 1, ap: false, online: false, nick: '', contrast: 'off', infoDensity: 'full', choiceMode: 'all', targetAssist: 'standard', autoResupply: 'off', reduceMotion: false, oneHand: false, announcements: true, captions: true, keys: {} }, saveGet().set || {});
+if (typeof SET.contrast === 'boolean') SET.contrast = SET.contrast ? 'high' : 'off';
+if (!['off', 'high', 'extreme'].includes(SET.contrast)) SET.contrast = 'off';
+if (!['full', 'focused'].includes(SET.infoDensity)) SET.infoDensity = 'full';
+if (!['all', 'essential'].includes(SET.choiceMode)) SET.choiceMode = 'all';
+if (!['standard', 'forgiving', 'extra'].includes(SET.targetAssist)) SET.targetAssist = 'standard';
+if (!['off', 'low', 'medium'].includes(SET.autoResupply)) SET.autoResupply = 'off';
+const KEY_ACTIONS = ['card0','card1','card2','card3','card4','card5','card6','card7','tab','resupply','pause','speed','zoomIn','zoomOut','zoomReset'];
+const KEY_DEFAULTS = Object.fromEntries(KEY_ACTIONS.map((a, i) => [a, ['q','w','e','r','t','y','u','i','Tab','f','m',' ','+','-','0'][i]]));
+function actionKey(action) { return SET.keys && SET.keys[action] || KEY_DEFAULTS[action]; }
 function saveSet() { const o = saveGet(); o.set = SET; savePut(o); }
-const CB = { red: '#ff8a1f', green: '#56d4ff', amber: '#f0e442' }, CN = { red: C.red, green: C.green, amber: C.amber };   // modo daltónico: naranja / celeste / amarillo en lugar de rojo / verde / ámbar
+const CB = { red: '#ff8a1f', green: '#56d4ff', amber: '#f0e442' }, CN = { red: C.red, green: C.green, amber: C.amber }, HC = { red: '#ff8c00', green: '#00e5ff', blue: '#00e5ff', cyan: '#00e5ff', amber: '#fff500', dim: '#e8e8e8' };
 function applyA11y() {
-  Object.assign(C, SET.cb ? CB : CN); const r = document.documentElement;
+  Object.assign(C, SET.cb ? CB : SET.contrast === 'extreme' ? HC : CN); const r = document.documentElement;
+  if (SET.cb || SET.contrast === 'extreme') for (const id in THREAT) THREAT[id].col = C.red;
   if (SET.cb) r.setAttribute('data-cb', '1'); else r.removeAttribute('data-cb');
   r.setAttribute('data-ui', String(SET.ui || 1)); SND.musicOn = SET.music !== false;
+  r.setAttribute('data-contrast', SET.contrast);
+  r.setAttribute('data-info-density', SET.infoDensity);
+  r.setAttribute('data-reduced-motion', SET.reduceMotion ? '1' : '0');
+  r.setAttribute('data-one-hand', SET.oneHand ? (SET.oneHandSide || 'right') : '0');
+  r.setAttribute('data-captions', SET.captions ? '1' : '0');
+  const liveLog = $('#log'); if (liveLog) { if (SET.announcements) liveLog.setAttribute('aria-live', 'polite'); else liveLog.removeAttribute('aria-live'); }
 }
 const FXS = { shake: 0, flash: 0, hold: 0, pulse: 0, lt: 0, slow: 0 };
 function floatTxt(x, y, txt, col) { if (!G) return; if (G.floats.length > 40) G.floats.shift(); G.floats.push({ x, y, txt, col, t: 0 }); }
@@ -575,7 +591,7 @@ const VO = {
     return (this.v[lang] = best);
   },
   say(key, p, prio, gap) {
-    if (!SET.voice || !SND.on || !window.speechSynthesis || !window.SpeechSynthesisUtterance || (G && G.demo)) return;
+    if (!SET.voice || !window.speechSynthesis || !window.SpeechSynthesisUtterance || (G && G.demo)) return;
     const now = performance.now(); if (now - (this.last[key] || 0) < (gap || 6000)) return; this.last[key] = now;
     try {
       const u = new SpeechSynthesisUtterance(tr('vo.' + key, p)); u.lang = VLANG[I18N.lang] || 'en-US'; u.rate = 1.1; u.pitch = .85; u.volume = .9;
@@ -677,7 +693,7 @@ function tutLevel() {
 function startTutorial() { newGame(1, { mode: 'tut', seed: 4242 }); }
 function showTutEnd(win) {
   SET.tutDone = true; saveSet();
-  const o = showOverlay('<h2>' + (win ? tr('tt.end.t') : tr('tt.lose.t')) + '</h2><p>' + (win ? tr('tt.end.d') : tr('tt.lose.d')) + '</p>' +
+  const o = showOverlay('<h2>' + (win ? tr('tt.end.t') : tr('tt.lose.t')) + '</h2><p>' + (win ? tr('tt.end.d') : tr('tt.lose.d')) + '</p>' + threatOutcomesHtml(G.stats) +
     (win ? '<button class="big go" data-a="camp">' + tr('tt.end.go') + '</button><button class="big" data-a="again">' + tr('tt.again') + '</button>' : '<button class="big go" data-a="again">' + tr('tt.again') + '</button><button class="big" data-a="camp">' + tr('tt.end.go') + '</button>') + '<button class="big" data-a="menu">' + tr('back.menu') + '</button>');
   $('[data-a=camp]', o).onclick = showLevels; $('[data-a=again]', o).onclick = startTutorial; $('[data-a=menu]', o).onclick = showMenu;
 }
@@ -703,6 +719,18 @@ function restockAll() {
   const us = G.units.filter(u => u.def.range && u.ammo < u.max).sort((a, b) => a.ammo / a.max - b.ammo / b.max); let n = 0;
   for (const u of us) { const c = Math.round(u.def.restock * (1 - u.ammo / u.max)); if (G.credits >= c) { G.credits -= c; G.stats.spentCredits += c; u.ammo = u.max; u.low = false; n++; } }
   log(n ? tr('log.restocked', { n }) : tr('log.nothingRestock'), n ? 'good' : 'warn'); refreshDock(); refreshTop();
+}
+function autoResupplyTick() {
+  if (!G || G.over || G.phase !== 'ops' || SET.autoResupply === 'off') return;
+  const threshold = SET.autoResupply === 'medium' ? .5 : .25;
+  let n = 0;
+  for (const u of G.units) {
+    if (!u.def.range || u.ammo >= u.max * threshold || u.ammo >= u.max) continue;
+    const cost = Math.round(u.def.restock * (1 - u.ammo / u.max));
+    if (G.credits < cost) continue;
+    G.credits -= cost; G.stats.spentCredits += cost; u.ammo = u.max; u.low = false; n++;
+  }
+  if (n) { const msg = tr('log.restocked', { n }); log(msg, 'good'); toast(msg, 'good', 4200); refreshDock(); refreshTop(); }
 }
 const LOGBUF = [];
 function log(msg, cls) {
@@ -800,11 +828,20 @@ function buildDock() {
       box.appendChild(baseCardEl);
     }
     const list = !isAir ? ['gun', 'shorad', 'mrad', 'bmd', 'laser', 'ship', 'radar'].map(i => SAM[i]) : ['f16', 'f15e', 'ah64', 'e2', 'tanker', 'mq9'].map(i => AIR[i]);
+    if (SET.choiceMode === 'essential') {
+      box.scrollLeft = 0;
+      const essential = isAir ? ['f16', 'f15e', 'ah64'] : ['gun', 'shorad', 'mrad'];
+      const toggle = document.createElement('button'); toggle.className = 'choice-toggle';
+      toggle.textContent = tr('a11y.showAllChoices'); toggle.setAttribute('aria-label', tr('a11y.showAllChoices'));
+      toggle.addEventListener('click', () => { SET.choiceMode = 'all'; saveSet(); buildDock(); });
+      box.appendChild(toggle);
+      for (let i = list.length - 1; i >= 0; i--) if (!essential.includes(list[i].id)) list.splice(i, 1);
+    }
     let ki = 0;
     for (const D of list) {
       if (G.n < D.unlock) continue;
       const el = document.createElement('div');
-      el.className = 'card';
+      el.className = 'card'; el.dataset.id = D.id;
       let inner = '<div class="n">' + D.short + '</div><div class="c" data-c>◈ ' + D.cost + '</div>';
       if (isAir) inner = '<button class="buy" aria-label="' + tr('a.buy') + '">+</button>' + inner + '<div class="r" data-r></div><div class="r">' + D.role + '</div>';
       else {
@@ -833,7 +870,7 @@ function buildDock() {
       }
     }
   }
-  UI.rosterSig = curSig(); refreshDock(); box.scrollLeft = keep;
+  UI.rosterSig = curSig(); refreshDock(); box.scrollLeft = SET.choiceMode === 'essential' ? 0 : keep;
 }
 function refreshDock() {
   if (!G) return;
@@ -1463,7 +1500,7 @@ function step(dt) {
 
 /* ============================ SELECCIÓN / PANEL ============================ */
 function pickEntity(sx, sy) {
-  let best = null, bd = 30;
+  let best = null, bd = 30 * (SET.targetAssist === 'extra' ? 3 : SET.targetAssist === 'forgiving' ? 2 : 1);
   const tryc = (kind, ref, x, y, bias) => {
     const d = dst(sx, sy, x * view.s + view.ox, y * view.s + view.oy) - (bias || 0);
     if (d < bd) { bd = d; best = { kind, ref }; }
@@ -1476,7 +1513,7 @@ function pickEntity(sx, sy) {
   return best;
 }
 function pickTargetFor(D, sx, sy) {
-  let best = null, bd = 32;
+  let best = null, bd = 32 * (SET.targetAssist === 'extra' ? 3 : SET.targetAssist === 'forgiving' ? 2 : 1);
   if (D.pk && D.pk.drone) for (const t of G.threats) if (t.alive && t.tracked && interceptPk(D, t) > 0) {
     const d = dst(sx, sy, t.x * view.s + view.ox, t.y * view.s + view.oy); if (d < bd) { bd = d; best = { kind: 'int', t }; }
   }
@@ -1516,6 +1553,25 @@ const pb = (v, mx, col) => '<div class="pb"><i style="width:' + clamp(v / mx * 1
 const refund = u => G.phase === 'prep' ? (u.paid || u.def.cost) : Math.round(u.def.cost * .6);
 const fwdDist = b => Math.round(Math.min(...G.sites.filter(q => q.alive).map(q => dst(b.x, b.y, q.x, q.y)), 9999));
 function emitTxt(e) { return e.rdown > 0 ? tr('st.damaged', { s: Math.ceil(e.rdown) }) : e.jam > 0 ? tr('st.jammed', { s: Math.ceil(e.jam) }) : isEmitting(e) ? tr('st.emitting') : tr('st.off'); }
+function batteryEngagementReason(u, t) {
+  if (u.ammo <= 0) return tr('p.cover.ammo');
+  if (!t.tracked || t.lost) return tr('p.cover.track');
+  if (t._surv < .22) return tr('p.cover.engaged');
+  if (pkOf(u.def.pk, t.kind) <= 0) return tr('p.cover.type');
+  if (u.roe === 'save' && (t.kind === 'drone' || t.kind === 'decoy')) return tr('p.cover.roe');
+  const d = dst(u.x, u.y, t.x, t.y);
+  if (d > u.def.range) return tr('p.cover.range', { d: Math.round(d), r: u.def.range });
+  if (u.cool > 0) return tr('p.cover.reload', { s: Math.ceil(u.cool) });
+  return tr('p.cover.ready');
+}
+function airUnavailableReason(type) {
+  const fleet = G.air.filter(a => a.type === type);
+  if (!fleet.length) return tr('p.airNone');
+  if (fleet.every(a => a.home.hp <= 0)) return tr('p.baseInop');
+  if (fleet.every(a => a.state === 'turn')) return tr('p.airRearming');
+  if (fleet.every(a => a.state === 'out' || a.state === 'rtb')) return tr('p.airborne');
+  return tr('p.airUnavailable');
+}
 function renderPanel() {
   const p = $('#panel'), s = G && G.sel;
   if (!s || UI.mode !== 'idle') { p.classList.add('hidden'); return; }
@@ -1572,7 +1628,7 @@ function renderPanel() {
       const rc = readyCount(type), p = strikeP(D, r), bs = bestReady(type, r.x, r.y);
       let acc = p; for (const e of enr) acc = 1 - (1 - acc) * (1 - strikeP(e.def, r));
       any = true;
-      h += '<button class="pbtn danger" data-a="strike" data-t="' + type + '"' + (rc ? '' : ' disabled') + '>' + D.short + ' ×' + rc + (bs ? ' <small>' + Math.ceil(dst(bs.home.x, bs.home.y, r.x, r.y) / D.speed) + 's</small>' : '') + '<span class="pct">' + Math.round(p * 100) + '%' + (enr.length ? ' → ' + Math.round(acc * 100) + '%' : '') + '</span></button>';
+      h += '<button class="pbtn danger" data-a="strike" data-t="' + type + '"' + (rc ? '' : ' disabled') + '>' + D.short + ' ×' + rc + (bs ? ' <small>' + Math.ceil(dst(bs.home.x, bs.home.y, r.x, r.y) / D.speed) + 's</small>' : '') + '<span class="pct">' + Math.round(p * 100) + '%' + (enr.length ? ' → ' + Math.round(acc * 100) + '%' : '') + '</span>' + (!rc ? '<small class="block-reason">' + airUnavailableReason(type) + '</small>' : '') + '</button>';
     }
     if (enr.length) h += '<div class="sub" style="margin-top:6px">' + tr('p.enroute') + enr.map(e => e.label).join(', ') + '</div>';
     if (!any && G.phase === 'ops') h += '<div class="sub">' + tr('p.noStrike') + '</div>';
@@ -1585,8 +1641,14 @@ function renderPanel() {
       const D = AIR[type]; if (G.n < D.unlock) continue;
       const pk = interceptPk(D, r), rc = readyCount(type), bs = bestReady(type, r.x, r.y);
       const t2 = bs ? dst(bs.home.x, bs.home.y, r.x, r.y) / D.speed : 0;
-      h += '<button class="pbtn" data-a="int" data-t="' + type + '"' + (rc && pk > 0 && G.phase === 'ops' ? '' : ' disabled') + '>' + tr('p.intercept') + ' ' + D.short + ' ×' + rc + (bs ? ' <small style="color:' + (t2 > eta ? C.red : C.dim) + '">' + Math.ceil(t2) + 's' + (t2 > eta ? ' ' + tr('p.late') : '') + '</small>' : '') + '<span class="pct">' + Math.round(pk * 100) + '%</span></button>';
+      const blocked = G.phase !== 'ops' ? tr('p.cover.phase') : pk <= 0 ? tr('p.cover.type') : !rc ? airUnavailableReason(type) : '';
+      h += '<button class="pbtn" data-a="int" data-t="' + type + '"' + (rc && pk > 0 && G.phase === 'ops' ? '' : ' disabled') + '>' + tr('p.intercept') + ' ' + D.short + ' ×' + rc + (bs ? ' <small style="color:' + (t2 > eta ? C.red : C.dim) + '">' + Math.ceil(t2) + 's' + (t2 > eta ? ' ' + tr('p.late') : '') + '</small>' : '') + '<span class="pct">' + Math.round(pk * 100) + '%</span>' + (blocked ? '<small class="block-reason">' + blocked + '</small>' : '') + '</button>';
     }
+    const batteries = G.units.filter(u => u.def.range > 0);
+    if (batteries.length) h += '<section class="coverage"><b>' + tr('p.cover.title') + '</b>' + batteries.map(u => {
+      const reason = batteryEngagementReason(u, r), ready = reason === tr('p.cover.ready');
+      return '<div class="coverage-row ' + (ready ? 'ready' : '') + '"><span>' + (ready ? '✓' : '·') + ' ' + u.name + '</span><span>' + reason + '</span></div>';
+    }).join('') + '</section>';
   }
   p.innerHTML = h; p.classList.remove('hidden');
   $$('.pbtn', p).forEach(b => b.addEventListener('click', () => panelAction(b.dataset.a, b.dataset.t)));
@@ -1720,15 +1782,17 @@ function initPointer() {
   addEventListener('keydown', e => {
     if (!G || !$('#overlay').classList.contains('hidden')) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, ids = Object.keys(cardRefs);
-    if ('qwertyui'.includes(k) && k.length === 1 && ids['qwertyui'.indexOf(k)]) { const id = ids['qwertyui'.indexOf(k)], sp = cardRefs[id].spec; if (UI.spec && UI.spec.id === id && UI.mode !== 'idle') cancelMode(); else if (canArm(sp)) armMode(sp); return; }
-    if (k === 'Tab') { e.preventDefault(); UI.tab = ({ def: 'air', air: 'rad', rad: 'def' })[UI.tab]; cancelMode(); buildDock(); return; }
-    if (k === '+' || k === '=') { zoomAt(view.zoom * 1.4, view.w / 2, view.h / 2); return; }
-    if (k === '-') { zoomAt(view.zoom / 1.4, view.w / 2, view.h / 2); return; }
-    if (k === '0') { resetZoom(); return; }
-    if (k === 'f') { restockAll(); return; }
-    if (k === 'm') { showPause(); return; }
-    if (e.code === 'Space') { e.preventDefault(); setSpeed(G.speed ? 0 : 1); }
+    const ids = Object.keys(cardRefs), norm = x => x === ' ' ? ' ' : x.length === 1 ? x.toLowerCase() : x;
+    const k = norm(e.key);
+    const cardAt = KEY_ACTIONS.slice(0, 8).findIndex(a => norm(actionKey(a)) === k);
+    if (cardAt >= 0 && ids[cardAt]) { const id = ids[cardAt], sp = cardRefs[id].spec; if (UI.spec && UI.spec.id === id && UI.mode !== 'idle') cancelMode(); else if (canArm(sp)) armMode(sp); return; }
+    if (k === norm(actionKey('tab'))) { e.preventDefault(); UI.tab = ({ def: 'air', air: 'rad', rad: 'def' })[UI.tab]; cancelMode(); buildDock(); return; }
+    if (k === norm(actionKey('zoomIn')) || k === '=') { zoomAt(view.zoom * 1.4, view.w / 2, view.h / 2); return; }
+    if (k === norm(actionKey('zoomOut'))) { zoomAt(view.zoom / 1.4, view.w / 2, view.h / 2); return; }
+    if (k === norm(actionKey('zoomReset'))) { resetZoom(); return; }
+    if (k === norm(actionKey('resupply'))) { restockAll(); return; }
+    if (k === norm(actionKey('pause'))) { showPause(); return; }
+    if (k === norm(actionKey('speed'))) { e.preventDefault(); setSpeed(G.speed ? 0 : 1); }
     else if (e.key === '1') setSpeed(1); else if (e.key === '2') setSpeed(2); else if (e.key === '3') setSpeed(4);
     else if (e.key === 'Escape') { if (UI.mode !== 'idle' || G.sel) { cancelMode(); hidePanel(); } else showPause(); }
   });
@@ -2008,12 +2072,21 @@ function trail(o, col) {
   ctx.restore();
 }
 function threatClassified(t) { return t.kind === 'ballistic' || (t.idT || 0) >= 2.5; }
+function drawTrackFrame(hostile, radius, lost) {
+  ctx.save(); ctx.strokeStyle = '#f2f7fb'; ctx.lineWidth = 1.6 * view.s;
+  ctx.setLineDash(lost ? [3 * view.s, 2 * view.s] : []);
+  ctx.beginPath();
+  if (hostile) { ctx.moveTo(0, -radius); ctx.lineTo(radius, 0); ctx.lineTo(0, radius); ctx.lineTo(-radius, 0); ctx.closePath(); }
+  else ctx.arc(0, 0, radius * .82, 0, Math.PI * 2);
+  ctx.stroke(); ctx.restore();
+}
 function drawThreat(t) {
   const known = threatClassified(t), sel = G.sel && G.sel.ref === t;
   const R = view.R * (t.kind === 'ballistic' ? .8 : t.kind === 'cruise' || t.kind === 'arm' ? .7 : .58);
   const ang = Math.atan2(t.vy, t.vx);
   trail(t, known ? (t.lost ? C.dim : C.red) : Y);
   sym(t.x, t.y, () => {
+    drawTrackFrame(known, view.R * 1.55, t.lost);
     if (fontReady) {
       const ch = !known ? NT.airU : (t.kind === 'drone' || t.kind === 'decoy') ? NT.airE : NT.misE;
       ntdsGlyph(ch + hdgChar(ang), known ? (t.lost ? '#8a9aa6' : C.red) : Y, view.R * (t.kind === 'ballistic' ? 2.3 : t.kind === 'cruise' || t.kind === 'arm' ? 2.0 : 1.7));
@@ -2099,7 +2172,7 @@ function draw() {
   if (view.dirty) { view.dirty = false; renderBG(); }
   ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
   ctx.clearRect(0, 0, view.w, view.h);
-  if (FXS.shake > 0) ctx.translate((Math.random() - .5) * FXS.shake * 7, (Math.random() - .5) * FXS.shake * 7);
+  if (FXS.shake > 0 && !SET.reduceMotion) ctx.translate((Math.random() - .5) * FXS.shake * 7, (Math.random() - .5) * FXS.shake * 7);
   if (G && G.zoom > 1.001 && G.hl) { const zx = G.hl.x * view.s + view.ox, zy = G.hl.y * view.s + view.oy; ctx.translate(zx, zy); ctx.scale(G.zoom, G.zoom); ctx.translate(-zx, -zy); }
   ctx.drawImage(bg, 0, 0, view.w, view.h);
   if (!G) return;
@@ -2159,8 +2232,8 @@ function draw() {
     for (let i = 0; i < 70; i++) { const x = (i * 97 + now * .35) % (view.w + 60), y = (i * 53 + now * 1.4) % (view.h + 40); ctx.moveTo(x, y); ctx.lineTo(x - 5, y + 13); }
     ctx.stroke(); ctx.restore();
   }
-  if (FXS.lt > 0) { ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0); ctx.fillStyle = 'rgba(220,232,255,' + (FXS.lt * .45) + ')'; ctx.fillRect(0, 0, view.w, view.h); }
-  if (FXS.flash > 0) {
+  if (FXS.lt > 0 && !SET.reduceMotion) { ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0); ctx.fillStyle = 'rgba(220,232,255,' + (FXS.lt * .45) + ')'; ctx.fillRect(0, 0, view.w, view.h); }
+  if (FXS.flash > 0 && !SET.reduceMotion) {
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
     const gr = ctx.createRadialGradient(view.w / 2, view.h / 2, Math.min(view.w, view.h) * .3, view.w / 2, view.h / 2, Math.max(view.w, view.h) * .7);
     gr.addColorStop(0, 'rgba(255,40,40,0)'); gr.addColorStop(1, 'rgba(255,40,40,' + FXS.flash + ')');
@@ -2174,7 +2247,13 @@ function draw() {
 }
 
 /* ============================ PANTALLAS ============================ */
-function showOverlay(html) { const o = $('#overlay'); o.innerHTML = '<div class="screen"><div class="box">' + html + '</div></div>'; o.classList.remove('hidden'); return o; }
+function showOverlay(html) {
+  const o = $('#overlay'); o.innerHTML = '<div class="screen"><div class="box">' + html + '</div></div>';
+  const box = $('.box', o), title = $('h2', box) || $('h1', box);
+  box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+  if (title) { title.id = 'overlay-title'; title.tabIndex = -1; box.setAttribute('aria-labelledby', title.id); }
+  o.classList.remove('hidden'); if (title) title.focus(); return o;
+}
 function progress() { const s = saveGet(); s.stars = s.stars || {}; s.up = s.up || {}; s.cp = s.cp || 0; s.ach = s.ach || {}; s.life = s.life || {}; s.medals = s.medals || {}; s.rec = s.rec || {}; return s; }
 function unlocked(n) {
   if (/[?&]unlock/.test(location.search)) return true;
@@ -2418,15 +2497,24 @@ function endMode(win) {
   if (G.tut) endTut();
   if (win) startVictory(data, () => showModeEnd(data)); else { SND.lose(); buzz(120); VO.say('lose', null, true, 500); setTimeout(() => showModeEnd(data), 900); }
 }
+function threatOutcomesHtml(stats, hidden) {
+  const kk = stats.killKind || {}, lk = stats.leakKind || {};
+  const rows = [['drone', '●'], ['cruise', '◆'], ['ballistic', '▲'], ['arm', '!']].map(([k, icon]) => {
+    const destroyed = kk[k] || 0, impacts = (lk[k] || 0) + (k === 'drone' ? lk.decoy || 0 : 0);
+    return destroyed + impacts ? '<div class="outcome-row"><span class="outcome-type"><b aria-hidden="true">' + icon + '</b>' + KIND_LBL[k] + '</span><span>' + destroyed + '</span><span>' + impacts + '</span></div>' : '';
+  }).join('');
+  return rows ? '<section class="outcomes' + (hidden ? ' pre' : '') + '"' + (hidden ? ' id="outcomes"' : '') + '><b class="outcomes-title">' + tr('end.outcomes') + '</b><div class="outcome-head"><span>' + tr('end.type') + '</span><span>' + tr('end.destroyed') + '</span><span>' + tr('end.impacts') + '</span></div>' + rows + '</section>' : '';
+}
 function showModeEnd(d) {
   const s = G.stats, p = progress(), e = p.endless;
   const head = d.m === 'endless' ? tr('end.lose') : d.win ? tr('end.win') : tr('end.lose');
   const top = d.m === 'endless' && e ? '<div class="tips"><b>' + tr('md.top') + '</b><ul>' + e.top.map((x, i) => '<li' + (d.rank === i + 1 ? ' class="amber"' : '') + '>#' + (i + 1) + ' · ' + x.s + ' pts · ' + tr('md.waveN', { n: x.w }) + ' · ' + x.d + '</li>').join('') + '</ul></div>' : '';
+  const outcomes = threatOutcomesHtml(s), tipList = endTips(d.win, d.win ? (d.ig >= 90 ? 3 : d.ig >= 65 ? 2 : 1) : 0), tips = tipList.length ? '<div class="tips"><b>' + tr('end.tips') + '</b><ul>' + tipList.map(x => '<li>' + x + '</li>').join('') + '</ul></div>' : '';
   const tags = (d.newBest ? '<div class="tag gold rv">' + tr('md.newBest') + '</div>' : '') + (d.m === 'daily' && d.first ? '<div class="tag rec rv">' + tr('md.dailyDone') + '<small>' + tr('md.streak', { n: (p.daily || {}).streak || 1 }) + '</small></div>' : '') + (d.m === 'special' && d.first ? '<div class="tag rec rv">' + tr('md.specialDone') + '</div>' : '');
   const ach = d.ach.length ? '<div class="unls rv">' + d.ach.map(a => '<div class="unl gold"><span class="nb">🏆 ' + tr('end.achNew') + '</span><b>' + tr('ach.' + a.id + '.name') + '</b><small>' + tr('ach.' + a.id + '.d') + ' · +' + a.pm + ' ' + tr('unit.pm') + '</small></div>').join('') + '</div>' : '';
   const o = showOverlay('<h2 class="stamp ' + (d.win ? 'win' : 'lose') + '">' + head + '</h2><div class="tags">' + tags + '</div><div class="kv"><span>' + tr('md.score') + '</span><span class="amber">' + d.score + '</span>' +
     (d.m === 'endless' ? '<span>' + tr('md.waves') + '</span><span>' + d.waves + '</span>' : '') +
-    '<span>' + tr('end.pm') + '</span><span class="amber">+' + d.pm + ' ' + tr('unit.pm') + '</span><span>' + tr('end.integ') + '</span><span>' + d.ig + '%</span><span>' + tr('end.kills') + '</span><span>' + s.kills + '</span><span>' + tr('end.leaked') + '</span><span>' + s.leaked + '</span><span>' + tr('pz.time') + '</span><span>' + mmss(G.t) + '</span></div>' + top + ach +
+    '<span>' + tr('end.pm') + '</span><span class="amber">+' + d.pm + ' ' + tr('unit.pm') + '</span><span>' + tr('end.integ') + '</span><span>' + d.ig + '%</span><span>' + tr('end.kills') + '</span><span>' + s.kills + '</span><span>' + tr('end.leaked') + '</span><span>' + s.leaked + '</span><span>' + tr('pz.time') + '</span><span>' + mmss(G.t) + '</span></div>' + outcomes + tips + top + ach +
     '<div class="endbtns">' + (!d.win && RP.buf.length >= 8 ? '<button class="big" data-a="replay">' + tr('rp.btn') + '</button>' : '') + '<button class="big go" data-a="retry">' + tr('end.retry') + '</button><button class="big" data-a="modes">' + tr('md.title') + '</button><button class="big" data-a="menu">' + tr('back.menu') + '</button></div>');
   const cfg = G.cfg;
   $('[data-a=retry]', o).onclick = () => newGame(G.n, d.m === 'endless' ? endlessConfig() : cfg);
@@ -2702,9 +2790,10 @@ function showHistEnd(d) {
   const last = C.fictional ? !nextM : d.m === C.missions.length;
   const starsH = d.win ? '<div class="stars">' + [0, 1, 2].map(i => '<span class="sx' + (i < d.st ? ' fill on' : '') + '">★</span>').join('') + '</div>' : '';
   const card = d.win && U ? '<div class="unls"><div class="unl gold"><span class="nb">📖 ' + tr('h.card') + '</span><b>' + ht(U.name) + '</b><small>' + (U.sp && U.sp !== '—' ? ht(U.sp) + '<br>' : '') + ht(U.d) + '</small>' + histImg(C, ms.unit) + '</div></div>' : '';
+  const outcomes = threatOutcomesHtml(s), tipList = endTips(d.win, d.st), tips = tipList.length ? '<div class="tips"><b>' + tr('end.tips') + '</b><ul>' + tipList.map(x => '<li>' + x + '</li>').join('') + '</ul></div>' : '';
   const o = showOverlay('<h2 class="stamp ' + (d.win ? 'win' : 'lose') + '">' + (d.win ? tr('end.win') : tr('end.lose')) + '</h2>' + (d.why ? '<div class="hbox bad"><b>' + tr('goal.fail.' + d.why) + '</b></div>' : '') + starsH +
     '<div class="kv"><span>' + tr('end.integ') + '</span><span>' + d.ig + '%</span><span>' + tr('end.kills') + '</span><span>' + s.kills + '</span><span>' + tr('end.leaked') + '</span><span>' + s.leaked + '</span><span>' + tr('end.airLost') + '</span><span>' + s.airLost + '</span><span>' + tr('pz.time') + '</span><span>' + mmss(G.t) + '</span></div>' +
-    (d.gain ? '<div class="hbox cpg"><b>+' + d.gain + ' ' + tr('h.cp') + '</b></div>' : '') + (d.rib && d.rib.length ? '<div class="hbox gold"><b>🎖 ' + tr('h.ribNew') + '</b>' + d.rib.map(id => ribbonHtml(C, C.ribbons.find(r => r.id === id), true)).join('') + '</div>' : '') + (d.top ? '<div class="hbox"><b>' + tr('h.top') + '</b><br>' + d.top.l + ' «' + d.top.n + '» · ' + '✦'.repeat(Math.min(d.top.k, 10)) + ' ' + d.top.k + (d.lost.length ? '<br><span class="dim">' + tr('h.lost') + ': ' + d.lost.join(', ') + '</span>' : '') + '</div>' : '') + '<div class="hbox"><b>' + (C.fictional ? tr('iberia.outcome') : tr('h.real')) + ' · ' + hdate(ms.date) + '</b><br>' + ht(ms.out) + '</div><div class="hbox fact"><b>' + tr('h.fact') + '</b><br>' + ht(ms.fact) + '</div>' + card +
+    outcomes + tips + (d.gain ? '<div class="hbox cpg"><b>+' + d.gain + ' ' + tr('h.cp') + '</b></div>' : '') + (d.rib && d.rib.length ? '<div class="hbox gold"><b>🎖 ' + tr('h.ribNew') + '</b>' + d.rib.map(id => ribbonHtml(C, C.ribbons.find(r => r.id === id), true)).join('') + '</div>' : '') + (d.top ? '<div class="hbox"><b>' + tr('h.top') + '</b><br>' + d.top.l + ' «' + d.top.n + '» · ' + '✦'.repeat(Math.min(d.top.k, 10)) + ' ' + d.top.k + (d.lost.length ? '<br><span class="dim">' + tr('h.lost') + ': ' + d.lost.join(', ') + '</span>' : '') + '</div>' : '') + '<div class="hbox"><b>' + (C.fictional ? tr('iberia.outcome') : tr('h.real')) + ' · ' + hdate(ms.date) + '</b><br>' + ht(ms.out) + '</div><div class="hbox fact"><b>' + tr('h.fact') + '</b><br>' + ht(ms.fact) + '</div>' + card +
     '<div class="endbtns">' + (d.win ? '<button class="big" data-a="share">📤 ' + tr('h.share') + '</button>' : '') + (d.win ? '<button class="big go" data-a="next">' + (C.fictional ? (last ? tr('iberia.complete') : tr('h.next')) : (last ? tr('h.epi') : tr('h.next'))) + '</button>' : '') + '<button class="big' + (d.win ? '' : ' go') + '" data-a="retry">' + tr('end.retry') + '</button><button class="big" data-a="camp">' + tr('h.back') + '</button></div>');
   const q = a => $('[data-a=' + a + ']', o);
   if (q('next')) q('next').onclick = () => C.fictional ? (nextM ? showHistBrief(d.id, nextM) : showCamp(d.id)) : (last ? showHistEpi(d.id) : showHistBrief(d.id, d.m + 1));
@@ -2780,17 +2869,34 @@ function menuRadar(o) {
 function showMenu() {
   if (!(G && !G.over && G.hist) && ERA) applyEra(null);   // al salir de una misión histórica se restaura el orden de batalla y la piel moderna
   if (G) { G.speed = 0; }
-  const tile = (a, label, cls) => { const m = /^(\S+)\s+(.*)$/.exec(label); const ic = m && !/[\p{L}\p{N}]/u.test(m[1]) ? m[1] : ''; return '<button class="mt ' + (cls || '') + '" data-a="' + a + '" aria-label="' + label.replace(/"/g, '') + '"><span class="ic">' + (ic || '◈') + '</span><span class="lb">' + (ic ? m[2] : label) + '</span></button>'; };
+  const tile = (a, label, cls, desc) => {
+    const m = /^(\S+)\s+(.*)$/.exec(label), ic = m && !/[\p{L}\p{N}]/u.test(m[1]) ? m[1] : '';
+    const name = ic ? m[2] : label, aria = (name + (desc ? '. ' + desc : '')).replace(/"/g, '');
+    return '<button class="mt ' + (cls || '') + '" data-a="' + a + '" aria-label="' + aria + '"><span class="ic" aria-hidden="true">' + (ic || '◈') + '</span><span class="mt-copy"><span class="lb">' + name + '</span>' + (desc ? '<small class="mt-sub">' + desc + '</small>' : '') + '</span><span class="mt-arrow" aria-hidden="true">›</span></button>';
+  };
   const hasRes = G && !G.over && !G.demo, hasStore = Store.on() && !Store.full();
-  const o = showOverlay('<div class="mhead"><h1 class="title">C2<em>HELL</em></h1><div class="tag">AIR DEFENSE COMMAND &amp; CONTROL — LITE SIM</div></div>' +
-    '<nav class="mnav">' + (hasRes ? tile('resume', tr('m.resume'), 'res') : '') +
-    tile('camp', tr('m.camp'), 'hero go') + tile('hist', '🎖 ' + tr('m.hist'), 'hero') + tile('iberia', tr('m.iberia'), 'hero') +
-    '<div class="mgrid">' + tile('modes', tr('m.modes')) + tile('ach', tr('m.ach', { a: Object.keys(progress().ach).length, b: ACH.length })) + '</div>' +
+  const o = showOverlay('<div class="mhead"><div><h1 class="title">C2<em>HELL</em></h1><div class="tag">AIR DEFENSE COMMAND &amp; CONTROL</div></div><span class="menu-mark" aria-hidden="true">C2 / 01</span></div>' +
+    '<nav class="mnav"><div class="menu-primary">' + (hasRes ? tile('resume', tr('m.resume'), 'res') : '') +
+    tile('campaigns', tr('m.campaigns'), 'hero go', tr('m.campaigns.sub')) +
+    '</div>' +
+    '<div class="menu-utility">' + tile('modes', tr('m.modes'), 'utility', tr('m.modes.sub')) + tile('ach', tr('m.ach', { a: Object.keys(progress().ach).length, b: ACH.length }), 'utility', tr('m.ach.sub')) + '</div>' +
     '<div class="mbar">' + tile('help', tr('m.help'), 'sm') + tile('set', tr('m.set'), 'sm') + (hasStore ? tile('store', '🔓 ' + tr('st.title'), 'sm store') : '') + '</div></nav>');
   o.firstChild.classList.add('menu'); menuRadar(o);
   if ($('[data-a=store]', o)) $('[data-a=store]', o).onclick = () => showStore(showMenu);
-  $('[data-a=camp]', o).onclick = () => { if (!SET.tutDone && !/[?&]unlock/.test(location.search)) startTutorial(); else showLevels(); }; $('[data-a=hist]', o).onclick = showHist; $('[data-a=iberia]', o).onclick = showIberia; $('[data-a=modes]', o).onclick = showModes; $('[data-a=ach]', o).onclick = () => showAch(showMenu); $('[data-a=help]', o).onclick = () => showHelp(showMenu); $('[data-a=set]', o).onclick = () => showSettings(showMenu);
+  $('[data-a=campaigns]', o).onclick = showCampaigns; $('[data-a=modes]', o).onclick = showModes; $('[data-a=ach]', o).onclick = () => showAch(showMenu); $('[data-a=help]', o).onclick = () => showHelp(showMenu); $('[data-a=set]', o).onclick = () => showSettings(showMenu);
   const r = $('[data-a=resume]', o); if (r) r.onclick = () => o.classList.add('hidden');
+}
+function showCampaigns() {
+  const tile = (a, label, desc, cls) => '<button class="big mcard ' + (cls || '') + '" data-a="' + a + '"><b>' + label + '</b><small>' + desc + '</small></button>';
+  const o = showOverlay('<h2>' + tr('m.campaigns') + '</h2>' +
+    tile('camp', tr('m.camp'), tr('m.camp.sub'), 'go') +
+    tile('hist', '🎖 ' + tr('m.hist'), tr('m.hist.sub')) +
+    tile('iberia', tr('m.iberia'), tr('m.iberia.sub')) +
+    '<button class="big" data-a="back">' + tr('back.menu') + '</button>');
+  $('[data-a=camp]', o).onclick = () => { if (!SET.tutDone && !/[?&]unlock/.test(location.search)) startTutorial(); else showLevels(); };
+  $('[data-a=hist]', o).onclick = showHist;
+  $('[data-a=iberia]', o).onclick = showIberia;
+  $('[data-a=back]', o).onclick = showMenu;
 }
 function drawMini(cv2, T, st) {
   const c = cv2.getContext('2d'), W = cv2.width, H = cv2.height, sx = W / 1000, sy = H / 600;
@@ -3016,25 +3122,64 @@ let resumeSpeed = 1;
 function showPauseKeep(was) { if (was > 0) resumeSpeed = was; G.speed = was; showPause(); }
 function showSettings(back) {
   const onoff = (k, name) => '<div class="opt"><span>' + name + '</span><button class="pbtn" data-k="' + k + '">' + (SET[k] ? tr('set.on') : tr('set.off')) + '</button></div>';
-  const seg = [[.85, 'S'], [1, 'M'], [1.25, 'L']].map(([v, l]) => '<button class="pbtn' + (SET.scale === v ? ' sel' : '') + '" data-sc="' + v + '">' + l + '</button>').join('');
   const langSeg = I18N.langs.map(l => '<button class="pbtn' + (I18N.lang === l.code ? ' sel' : '') + '" data-lang="' + l.code + '">' + l.name + '</button>').join('');
-  const diffSeg = ['normal', 'veteran', 'expert'].map(d => '<button class="pbtn' + (SET.diff === d ? ' sel' : '') + '" data-d="' + d + '">' + tr('diff.' + d) + '</button>').join('');
-  const o = showOverlay('<h2>' + tr('set.title') + '</h2><div class="opt"><span>' + tr('set.diff') + '</span><div class="seg">' + diffSeg + '</div></div><div class="opt"><span>' + tr('set.lang') + '</span><div class="seg">' + langSeg + '</div></div>' + onoff('snd', tr('set.snd')) + onoff('vib', tr('set.vib')) + onoff('rings', tr('set.rings')) +
-    '<div class="opt"><span>' + tr('set.scale') + '</span><div class="seg">' + seg + '</div></div>' + onoff('music', tr('set.music')) + onoff('voice', tr('set.voice')) + onoff('cb', tr('set.cb')) + onoff('ap', tr('set.ap')) +
-    '<div class="opt"><span>' + tr('set.ui') + '</span><div class="seg">' + [[1, 'A'], [1.15, 'A+'], [1.3, 'A++']].map(([v, l]) => '<button class="pbtn' + (SET.ui === v ? ' sel' : '') + '" data-ui="' + v + '">' + l + '</button>').join('') + '</div></div>' +
-    (Net.avail() ? onoff('online', tr('set.online')) + '<div class="opt"><span>' + tr('set.nick') + '</span><input id="nick" maxlength="12" value="' + (SET.nick || '').replace(/[<>&"]/g, '') + '"></div>' : '') + '<button class="big" data-a="sav">' + tr('set.save') + '</button><button class="big" data-a="fs">' + tr('set.fs') + '</button><button class="big" data-a="cr">ℹ ' + tr('cr.title') + '</button><button class="big" data-a="rep">🐞 ' + tr('rep.title') + '</button><button class="big" data-a="tut">' + tr('set.tut') + '</button><button class="big" data-a="reset">' + tr('set.reset') + '</button><button class="big" data-a="back">' + tr('back') + '</button>');
-  $$('[data-d]', o).forEach(b => b.onclick = () => { SET.diff = b.dataset.d; saveSet(); showSettings(back); });
+  const o = showOverlay('<h2>' + tr('set.title') + '</h2><div class="opt"><span>' + tr('set.lang') + '</span><div class="seg">' + langSeg + '</div></div>' + onoff('snd', tr('set.snd')) +
+    onoff('music', tr('set.music')) + onoff('ap', tr('set.ap')) +
+    (Net.avail() ? onoff('online', tr('set.online')) + '<div class="opt"><span>' + tr('set.nick') + '</span><input id="nick" maxlength="12" value="' + (SET.nick || '').replace(/[<>&"]/g, '') + '"></div>' : '') + '<button class="big" data-a="access">♿ ' + tr('set.access') + '</button><button class="big" data-a="sav">' + tr('set.save') + '</button><button class="big" data-a="fs">' + tr('set.fs') + '</button><button class="big" data-a="cr">ℹ ' + tr('cr.title') + '</button><button class="big" data-a="rep">🐞 ' + tr('rep.title') + '</button><button class="big" data-a="tut">' + tr('set.tut') + '</button><button class="big" data-a="reset">' + tr('set.reset') + '</button><button class="big" data-a="back">' + tr('back') + '</button>');
   $$('[data-lang]', o).forEach(b => b.onclick = () => { I18N.setLang(b.dataset.lang); showSettings(back); });
   $$('[data-k]', o).forEach(b => b.onclick = () => { const k = b.dataset.k; SET[k] = !SET[k]; if (k === 'snd') { SND.on = SET.snd; SND.init(); } if (k === 'voice' && !SET.voice && window.speechSynthesis) speechSynthesis.cancel(); applyA11y(); saveSet(); showSettings(back); });
-  $$('[data-ui]', o).forEach(b => b.onclick = () => { SET.ui = +b.dataset.ui; applyA11y(); saveSet(); showSettings(back); });
-  $$('[data-sc]', o).forEach(b => b.onclick = () => { SET.scale = +b.dataset.sc; saveSet(); resize(); showSettings(back); });
   $('[data-a=fs]', o).onclick = toggleFS; $('[data-a=sav]', o).onclick = () => showSaveTools(() => showSettings(back));
+  $('[data-a=access]', o).onclick = () => showAccessibility(back);
   { const nk = $('#nick', o); if (nk) nk.onchange = () => { SET.nick = nk.value.trim().slice(0, 12); saveSet(); }; }
   $('[data-a=rep]', o).onclick = () => showReport(() => showSettings(back));
   $('[data-a=cr]', o).onclick = () => showCredits(() => showSettings(back));
   $('[data-a=tut]', o).onclick = () => startTutorial();
   confirmBtn($('[data-a=reset]', o), () => { const keep = { set: SET }; savePut(keep); SET.tutDone = false; saveSet(); showSettings(back); }, tr('set.resetConfirm'));
   $('[data-a=back]', o).onclick = back || showMenu;
+}
+function showAccessibility(back) {
+  const onoff = (k, name) => '<div class="opt"><span>' + name + '</span><button class="pbtn" data-ak="' + k + '">' + (SET[k] ? tr('set.on') : tr('set.off')) + '</button></div>';
+  const segmented = (key, name, values) => '<div class="opt a11y-choice"><span>' + name + '</span><div class="seg" role="group" aria-label="' + name + '">' + values.map(([value, label]) => '<button class="pbtn' + (SET[key] === value ? ' sel' : '') + '" data-vision-setting="' + key + '" data-value="' + value + '" aria-pressed="' + (SET[key] === value) + '">' + label + '</button>').join('') + '</div></div>';
+  const keys = KEY_ACTIONS.map(a => '<div class="opt"><span>' + tr('a11y.key.' + a) + '</span><button class="pbtn" data-action="' + a + '">' + (actionKey(a) === ' ' ? 'Space' : actionKey(a)) + '</button></div>').join('');
+  const handSeg = ['left','right'].map(side => '<button class="pbtn' + ((SET.oneHandSide || 'right') === side ? ' sel' : '') + '" data-hand="' + side + '">' + tr('a11y.' + side) + '</button>').join('');
+  const o = showOverlay('<h2>' + tr('set.access') + '</h2><p class="sub">' + tr('a11y.desc') + '</p>' +
+    '<section class="low-vision-controls"><button class="big go" data-a="vision-preset">' + tr('a11y.presetApply') + '</button>' +
+    segmented('contrast', tr('a11y.contrast'), [['off', tr('a11y.contrast.off')], ['high', tr('a11y.contrast.high')], ['extreme', tr('a11y.contrast.extreme')]]) +
+    segmented('infoDensity', tr('a11y.infoDensity'), [['full', tr('a11y.info.full')], ['focused', tr('a11y.info.focused')]]) +
+    segmented('choiceMode', tr('a11y.choiceMode'), [['all', tr('a11y.choices.all')], ['essential', tr('a11y.choices.essential')]]) +
+    segmented('targetAssist', tr('a11y.targetAssist'), [['standard', tr('a11y.target.standard')], ['forgiving', tr('a11y.target.forgiving')], ['extra', tr('a11y.target.extra')]]) +
+    segmented('autoResupply', tr('a11y.autoResupply'), [['off', tr('a11y.resupply.off')], ['low', tr('a11y.resupply.low')], ['medium', tr('a11y.resupply.medium')]]) + '</section>' +
+    onoff('cb', tr('set.cb')) + onoff('reduceMotion', tr('a11y.motion')) + onoff('oneHand', tr('a11y.oneHand')) + onoff('voice', tr('set.voice')) + onoff('vib', tr('set.vib')) +
+    '<div class="opt"><span>' + tr('a11y.side') + '</span><div class="seg">' + handSeg + '</div></div>' +
+    onoff('announcements', tr('a11y.announce')) + onoff('captions', tr('a11y.captions')) + onoff('rings', tr('set.rings')) +
+    '<div class="opt"><span>' + tr('set.ui') + '</span><div class="seg">' + [[1, 'A'], [1.15, 'A+'], [1.3, 'A++']].map(([v, l]) => '<button class="pbtn' + (SET.ui === v ? ' sel' : '') + '" data-aui="' + v + '">' + l + '</button>').join('') + '</div></div>' +
+    '<div class="opt"><span>' + tr('set.scale') + '</span><div class="seg">' + [[.85, 'S'], [1, 'M'], [1.25, 'L']].map(([v, l]) => '<button class="pbtn' + (SET.scale === v ? ' sel' : '') + '" data-asc="' + v + '">' + l + '</button>').join('') + '</div></div>' +
+    '<div class="opt"><span>' + tr('set.diff') + '</span><div class="seg">' + ['normal', 'veteran', 'expert'].map(d => '<button class="pbtn' + (SET.diff === d ? ' sel' : '') + '" data-adiff="' + d + '">' + tr('diff.' + d) + '</button>').join('') + '</div></div>' +
+    '<details class="key-settings"><summary><b>' + tr('a11y.keys') + '</b><small>' + tr('a11y.keyHint') + '</small></summary><div class="key-list">' + keys + '</div></details>' +
+    '<button class="big" data-a="help">? ' + tr('help.title') + '</button><button class="big" data-a="tut">' + tr('set.tut') + '</button><button class="big" data-a="back">' + tr('back') + '</button>');
+  $$('[data-ak]', o).forEach(b => b.onclick = () => { const k = b.dataset.ak; SET[k] = !SET[k]; if (k === 'voice' && !SET.voice && window.speechSynthesis) speechSynthesis.cancel(); applyA11y(); saveSet(); showAccessibility(back); });
+  $$('[data-vision-setting]', o).forEach(b => b.onclick = () => { SET[b.dataset.visionSetting] = b.dataset.value; applyA11y(); saveSet(); if (G) buildDock(); showAccessibility(back); });
+  $('[data-a=vision-preset]', o).onclick = () => {
+    Object.assign(SET, { contrast: 'extreme', infoDensity: 'focused', choiceMode: 'essential', targetAssist: 'extra', autoResupply: 'low', ui: 1.3, scale: 1.25, reduceMotion: true, captions: true });
+    applyA11y(); saveSet(); resize(); if (G) buildDock(); showAccessibility(back);
+  };
+  $$('[data-aui]', o).forEach(b => b.onclick = () => { SET.ui = +b.dataset.aui; applyA11y(); saveSet(); showAccessibility(back); });
+  $$('[data-asc]', o).forEach(b => b.onclick = () => { SET.scale = +b.dataset.asc; saveSet(); resize(); showAccessibility(back); });
+  $$('[data-adiff]', o).forEach(b => b.onclick = () => { SET.diff = b.dataset.adiff; saveSet(); showAccessibility(back); });
+  $$('[data-hand]', o).forEach(b => b.onclick = () => { SET.oneHandSide = b.dataset.hand; applyA11y(); saveSet(); showAccessibility(back); });
+  $$('[data-action]', o).forEach(b => b.onclick = () => {
+    b.textContent = tr('a11y.pressKey'); b.focus();
+    const capture = e => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.key === 'Escape') { if (e.key === 'Escape') { e.preventDefault(); removeEventListener('keydown', capture, true); b.textContent = actionKey(b.dataset.action); } return; }
+      e.preventDefault(); e.stopImmediatePropagation();
+      const key = e.code === 'Space' ? ' ' : e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      SET.keys = Object.assign({}, SET.keys, { [b.dataset.action]: key }); removeEventListener('keydown', capture, true); saveSet(); showAccessibility(back);
+    };
+    addEventListener('keydown', capture, true);
+  });
+  $('[data-a=help]', o).onclick = () => showHelp(() => showAccessibility(back));
+  $('[data-a=tut]', o).onclick = startTutorial;
+  $('[data-a=back]', o).onclick = () => showSettings(back);
 }
 function toggleFS() {
   try {
@@ -3114,13 +3259,14 @@ function showEnd(d) {
     '<span>' + tr('end.integ') + '</span>' + cnt(d.ig, { suf: '%' }) + '<span>' + tr('end.kills') + '</span>' + cnt(s.kills) + '<span>' + tr('end.leaked') + '</span>' + cnt(s.leaked) +
     '<span>' + tr('end.fired') + '</span>' + cnt(s.fired) + '<span>' + tr('end.ratio') + '</span>' + cnt(d.ratio, { dec: 2 }) + '<span>' + tr('end.airLost') + '</span>' + cnt(s.airLost) +
     '<span>' + tr('end.streak') + '</span>' + cnt(s.bestStreak) + '<span>' + tr('end.clean') + '</span><span>' + s.cleanWaves + '/' + G.lv.waves.length + '</span><span>' + tr('pz.time') + '</span><span>' + mmss(G.t) + '</span></div>';
+  const outcomesH = threatOutcomesHtml(s, true);
   const medH = win ? '<div class="medals pre" id="md"><div class="sub">' + tr('end.medals') + '</div>' + d.medals.map((x, i) => '<div class="md ' + (x.ok ? 'ok' : 'no') + (x.isNew ? ' new' : '') + '" style="animation-delay:' + (i * .22) + 's"><b>' + (x.ok ? '✔ ' : '✕ ') + tr('medal.' + x.m.id) + '</b><small>' + tr('medal.' + x.m.id + '.d') + '</small>' + (x.isNew ? '<span class="pmx">+' + x.m.pm + ' ' + tr('unit.pm') + '</span>' : '') + '</div>').join('') + '</div>' : '';
   const unlH = d.unl.length ? '<div class="unls pre" id="ul">' + d.unl.map((u, i) => '<div class="unl" style="animation-delay:' + (i * .18) + 's"><span class="nb">' + tr('unl.' + u.t) + '</span><b>' + u.name + '</b><small>' + u.desc + '</small></div>').join('') + '</div>' : '';
   const achH = d.ach.length ? '<div class="unls pre" id="ac">' + d.ach.map((a, i) => '<div class="unl gold" style="animation-delay:' + (i * .18) + 's"><span class="nb">🏆 ' + tr('end.achNew') + '</span><b>' + tr('ach.' + a.id + '.name') + '</b><small>' + tr('ach.' + a.id + '.d') + ' · +' + a.pm + ' ' + tr('unit.pm') + '</small></div>').join('') + '</div>' : '';
   const sitH = '<div class="sitrep pre" id="sit"><b>' + tr('end.sitrep') + '</b> ' + d.sit + '</div>';
   const tipsH = d.tips.length ? '<div class="tips pre" id="tp"><b>' + tr('end.tips') + '</b><ul>' + d.tips.map(x => '<li>' + x + '</li>').join('') + '</ul></div>' : '';
   const btns = '<div class="endbtns pre" id="eb">' + (!win && RP.buf.length >= 8 ? '<button class="big" data-a="replay">' + tr('rp.btn') + '</button>' : '') + (win && G.mode === 'camp' && G.n < CAMP_N() ? '<button class="big go" data-a="next">' + tr('end.next') + '</button>' : '') + '<button class="big" data-a="upg">' + tr('end.upg', { cp: progress().cp, pm: tr('unit.pm') }) + '</button><button class="big" data-a="retry">' + tr('end.retry') + '</button><button class="big" data-a="menu">' + tr('end.menu') + '</button></div>';
-  const o = showOverlay('<h2 class="stamp ' + (win ? 'win' : 'lose') + ' pre" id="stamp">' + (win ? tr('end.win') : tr('end.lose')) + '</h2>' + (win ? starsH : '') + '<div class="tags" id="tg"></div>' + kv + medH + sitH + unlH + achH + tipsH + btns);
+  const o = showOverlay('<h2 class="stamp ' + (win ? 'win' : 'lose') + ' pre" id="stamp">' + (win ? tr('end.win') : tr('end.lose')) + '</h2>' + (win ? starsH : '') + '<div class="tags" id="tg"></div>' + kv + outcomesH + medH + sitH + unlH + achH + tipsH + btns);
   $('#tg', o).innerHTML = tags.join('');
   const q = a => $('[data-a=' + a + ']', o);
   if (q('next')) q('next').onclick = () => showBrief(G.n + 1);
@@ -3138,7 +3284,7 @@ function showEnd(d) {
   };
   const steps = [{ d: 100, fn: () => show('stamp') }];
   if (win) for (let i = 0; i < 3; i++) steps.push({ d: 520, fn: skip => { const e = $$('.sx', o)[i]; if (e && i < d.st) { e.classList.add('on'); if (!skip) { SND.star(i); buzz(30); } } } });
-  steps.push({ d: 400, fn: animCounters });
+  steps.push({ d: 400, fn: skip => { animCounters(skip); show('outcomes'); } });
   steps.push({ d: 1250, fn: skip => { $$('.tag', o).forEach((e, i) => { e.style.animationDelay = (i * .2) + 's'; e.classList.add('rv'); }); if (!skip && $$('.tag', o).length) SND.chime(); } });
   steps.push({ d: 450, fn: skip => { show('md'); if (!skip) d.medals.forEach((x, i) => { if (x.ok) setTimeout(() => SND.chime(), 150 + i * 220); }); } });
   steps.push({ d: 700, fn: () => show('sit') });
@@ -3197,6 +3343,7 @@ setInterval(() => {
   SND.setMusic(musicLevel());
   if (!G) return;
   if (!G.over && !G.demo && ++achTick % 4 === 0) checkAch();
+  if (!G.over && !G.demo && G.phase === 'ops') autoResupplyTick();
   refreshTop(); refreshDock(); tutTick();
   if (G.sel) { if (G.sel.kind === 'threat' && !G.sel.ref.alive) hidePanel(); else if (G.sel.kind === 'air' && !G.air.includes(G.sel.ref)) hidePanel(); else renderPanel(); }
 }, 250);
@@ -3243,6 +3390,6 @@ function init() {
   requestAnimationFrame(t => { last = t; frame(t); });
   const m = /[?&]level=(\d+)/.exec(location.search); if (m) { $('#overlay').classList.add('hidden'); newGame(+m[1]); }
 }
-window.__C2 = { reportCard, showUpgrades, histGet, savePut, HIST, histLevel, showHist, showCamp, showHistBrief, showArchive, endHist, applyEra, startTutorial, TSTEPS, coachNext, coachEnd, Store, showStore, Net, exportSave, importSave, showSaveTools, showBoard, RP, VO, SND, startReplay, endReplay, applyA11y, musicLevel, SPECIALS, dailyConfig, endlessConfig, buildModeLevel, showModes, showModeBrief, endMode, endlessWave, theaterOf, CAMP_N, THEATERS, DIFF, WEATHER, WX, emRange, runEvent, spawnWave, MEDALS, ACH, COS, checkAch, effLife, medalsFor, endLevel, showEnd, showLevels, showAch, showCosmetics, progress, I18N, tr, applyLang, SET, restockAll, showPause, showSettings, tutTick, TUT, get G() { return G; }, get MAP() { return MAP; }, newGame, step, setSpeed, startOps, SAM, AIR, THREAT, makeLevel, placeUnit, launchMission, missionStation, firstReady, bestReady, inPoly, onLand, toggleEmit, emitters, isEmitting, airbases, validPlace, resize, view, UI, select, buildDock, refreshDock };
+window.__C2 = { reportCard, showUpgrades, histGet, savePut, HIST, histLevel, showHist, showCamp, showHistBrief, showArchive, endHist, applyEra, startTutorial, TSTEPS, coachNext, coachEnd, Store, showStore, Net, exportSave, importSave, showSaveTools, showBoard, RP, VO, SND, startReplay, endReplay, applyA11y, musicLevel, SPECIALS, dailyConfig, endlessConfig, buildModeLevel, showModes, showModeBrief, endMode, endlessWave, theaterOf, CAMP_N, THEATERS, DIFF, WEATHER, WX, emRange, runEvent, spawnWave, MEDALS, ACH, COS, checkAch, effLife, medalsFor, endLevel, showEnd, showLevels, showAch, showCosmetics, progress, I18N, tr, applyLang, SET, restockAll, autoResupplyTick, pickEntity, pickTargetFor, showPause, showSettings, tutTick, TUT, get G() { return G; }, get MAP() { return MAP; }, newGame, step, setSpeed, startOps, SAM, AIR, THREAT, makeLevel, placeUnit, launchMission, missionStation, firstReady, bestReady, inPoly, onLand, toggleEmit, emitters, isEmitting, airbases, validPlace, resize, view, UI, select, buildDock, refreshDock };
 init();
 })();

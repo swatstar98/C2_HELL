@@ -3,3 +3,4 @@ social/**/*.zip filter=lfs diff=lfs merge=lfs -text
 social/**/*.mp3 filter=lfs diff=lfs merge=lfs -text
 social/**/*.wav filter=lfs diff=lfs merge=lfs -text
 social/**/*.mp4 filter=lfs diff=lfs merge=lfs -text
+feature-demos/**/*.mp4 filter=lfs diff=lfs merge=lfs -text
