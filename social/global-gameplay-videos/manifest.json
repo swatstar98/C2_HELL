@@ -1,0 +1,702 @@
+[
+  {
+    "file": "01-italy-australia-taiwan.mp4",
+    "title": "TAKE COMMAND",
+    "scenes": [
+      {
+        "region": "italy",
+        "label": "ITALY",
+        "theater": "italia",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\02-saturation.webm",
+        "level": "Long night",
+        "weather": "fog",
+        "source_start": 8.405,
+        "input_seek": 9.965,
+        "duration": 9,
+        "subtitle": "Build the defense."
+      },
+      {
+        "region": "australia",
+        "label": "NORTHERN AUSTRALIA",
+        "theater": "australia",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\01-take-command.webm",
+        "level": "Decoys",
+        "weather": "night",
+        "source_start": 8.405,
+        "input_seek": 9.925,
+        "duration": 9,
+        "subtitle": "Direct the interceptors."
+      },
+      {
+        "region": "taiwan",
+        "label": "TAIWAN STRAIT",
+        "theater": "taiwan",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\06-taiwan-strait.webm",
+        "level": "Median line",
+        "weather": "storm",
+        "source_start": 7.75,
+        "input_seek": 9.83,
+        "duration": 9,
+        "subtitle": "Control the air picture."
+      }
+    ],
+    "en": "Three skies. One commander.",
+    "es": "Tres cielos. Un comandante.",
+    "music": {
+      "video": "01-italy-australia-taiwan.mp4",
+      "title": "Titan",
+      "artist": "Scott Buckley",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_page": "https://www.scottbuckley.com.au/library/titan/",
+      "download_url": "https://www.scottbuckley.com.au/library/wp-content/uploads/2018/06/sb_titan.mp3",
+      "source_sha256": "fb921a09cc6181228b14945c7a6b90b50a83f4f38a37644a383bf7c70ea83729",
+      "source_duration": 175.756735,
+      "excerpt_start_seconds": 114.5,
+      "excerpt_duration_seconds": 32,
+      "changes": "One continuous excerpt; level normalization; short entry and exit fades. Original game audio replaced.",
+      "credit": "'Titan' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au",
+      "audio_stream_preserved": true
+    },
+    "original_audio": "F:\\__PROJECT_REPOS\\C2HELL\\social\\gameplay-videos\\01-take-command.mp4",
+    "opening": {
+      "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\02-saturation.webm",
+      "input_seek": 8.465,
+      "duration": 1.5,
+      "region": "italy"
+    },
+    "duration": 32,
+    "resolution": "1080x1920",
+    "audio_preserved": true
+  },
+  {
+    "file": "02-baltic-red-sea-balkans.mp4",
+    "title": "SATURATION",
+    "scenes": [
+      {
+        "region": "baltic",
+        "label": "BALTIC",
+        "theater": "baltico",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\04-baltic-front.webm",
+        "level": "Baltic gateway",
+        "weather": "clear",
+        "source_start": 8.405,
+        "input_seek": 9.885,
+        "duration": 9,
+        "subtitle": "From the Baltic coast..."
+      },
+      {
+        "region": "red-sea",
+        "label": "RED SEA",
+        "theater": "marrojo",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\05-red-sea.webm",
+        "level": "Red Sea traffic",
+        "weather": "clear",
+        "source_start": 8.405,
+        "input_seek": 10.445,
+        "duration": 9,
+        "subtitle": "...to the Red Sea..."
+      },
+      {
+        "region": "balkans",
+        "label": "BALKANS",
+        "theater": "balcanes",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\07-balkan-skies.webm",
+        "level": "Danube ablaze",
+        "weather": "clear",
+        "source_start": 8.405,
+        "input_seek": 11.125,
+        "duration": 9,
+        "subtitle": "...and the Balkan front."
+      }
+    ],
+    "en": "Take command across three theaters.",
+    "es": "Toma el mando en tres teatros.",
+    "music": {
+      "video": "02-baltic-red-sea-balkans.mp4",
+      "title": "Goliath",
+      "artist": "Scott Buckley",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_page": "https://www.scottbuckley.com.au/library/goliath/",
+      "download_url": "https://www.scottbuckley.com.au/library/wp-content/uploads/2021/08/sb_goliath.mp3",
+      "source_sha256": "a74f3890ad21d54f125c6caafbeac5efc51fbb8002bc3f23f5a9a23aab41bafe",
+      "source_duration": 381.542812,
+      "excerpt_start_seconds": 105.5,
+      "excerpt_duration_seconds": 32,
+      "changes": "One continuous excerpt; level normalization; short entry and exit fades. Original game audio replaced.",
+      "credit": "'Goliath' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au",
+      "audio_stream_preserved": true
+    },
+    "original_audio": "F:\\__PROJECT_REPOS\\C2HELL\\social\\gameplay-videos\\02-saturation.mp4",
+    "opening": {
+      "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\04-baltic-front.webm",
+      "input_seek": 8.385,
+      "duration": 1.5,
+      "region": "baltic"
+    },
+    "duration": 32,
+    "resolution": "1080x1920",
+    "audio_preserved": true
+  },
+  {
+    "file": "03-taiwan-iberia-italy.mp4",
+    "title": "MISSILE DEFENSE",
+    "scenes": [
+      {
+        "region": "taiwan",
+        "label": "TAIWAN STRAIT",
+        "theater": "taiwan",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\06-taiwan-strait.webm",
+        "level": "Median line",
+        "weather": "storm",
+        "source_start": 11.007,
+        "input_seek": 13.087,
+        "duration": 9,
+        "subtitle": "Read the incoming contacts."
+      },
+      {
+        "region": "iberia",
+        "label": "IBERIA",
+        "theater": "iberia",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\03-missile-defense.webm",
+        "level": "Steel storm",
+        "weather": "night",
+        "source_start": 8.405,
+        "input_seek": 11.045,
+        "duration": 9,
+        "subtitle": "Coordinate the response."
+      },
+      {
+        "region": "italy",
+        "label": "ITALY",
+        "theater": "italia",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\02-saturation.webm",
+        "level": "Long night",
+        "weather": "fog",
+        "source_start": 20.17,
+        "input_seek": 21.73,
+        "duration": 9,
+        "subtitle": "Keep your defenses ready."
+      }
+    ],
+    "en": "Different approaches. The same pressure.",
+    "es": "Rutas distintas. La misma presión.",
+    "music": {
+      "video": "03-taiwan-iberia-italy.mp4",
+      "title": "Terminus",
+      "artist": "Scott Buckley",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_page": "https://www.scottbuckley.com.au/library/terminus/",
+      "download_url": "https://www.scottbuckley.com.au/library/wp-content/uploads/2021/05/sb_terminus.mp3",
+      "source_sha256": "33ca786940809d29171d559b9d3f0d4c62e6cd1b977fd6f92c4c8c75ac09913e",
+      "source_duration": 263.416145,
+      "excerpt_start_seconds": 187.0,
+      "excerpt_duration_seconds": 32,
+      "changes": "One continuous excerpt; level normalization; short entry and exit fades. Original game audio replaced.",
+      "credit": "'Terminus' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au",
+      "audio_stream_preserved": true
+    },
+    "original_audio": "F:\\__PROJECT_REPOS\\C2HELL\\social\\gameplay-videos\\03-missile-defense.mp4",
+    "opening": {
+      "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\06-taiwan-strait.webm",
+      "input_seek": 11.587,
+      "duration": 1.5,
+      "region": "taiwan"
+    },
+    "duration": 32,
+    "resolution": "1080x1920",
+    "audio_preserved": true
+  },
+  {
+    "file": "04-baltic-korea-australia.mp4",
+    "title": "ACROSS THE FRONTLINES",
+    "scenes": [
+      {
+        "region": "baltic",
+        "label": "BALTIC",
+        "theater": "baltico",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\04-baltic-front.webm",
+        "level": "Baltic gateway",
+        "weather": "clear",
+        "source_start": 20.17,
+        "input_seek": 21.65,
+        "duration": 9,
+        "subtitle": "A modern tactical picture."
+      },
+      {
+        "region": "korea",
+        "label": "KOREA · 1950–1953",
+        "theater": "korea",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\09-korean-war.webm",
+        "level": "Operation Strangle",
+        "weather": "clear",
+        "source_start": 8.405,
+        "input_seek": 10.085,
+        "duration": 9,
+        "subtitle": "A historical campaign."
+      },
+      {
+        "region": "australia",
+        "label": "NORTHERN AUSTRALIA",
+        "theater": "australia",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\01-take-command.webm",
+        "level": "Decoys",
+        "weather": "night",
+        "source_start": 20.17,
+        "input_seek": 21.69,
+        "duration": 9,
+        "subtitle": "A new approach to defend."
+      }
+    ],
+    "en": "Modern theaters meet the Korean War campaign.",
+    "es": "Teatros modernos y campaña de la Guerra de Corea.",
+    "music": {
+      "video": "04-baltic-korea-australia.mp4",
+      "title": "Pathfinder",
+      "artist": "Scott Buckley",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_page": "https://www.scottbuckley.com.au/library/pathfinder/",
+      "download_url": "https://www.scottbuckley.com.au/library/wp-content/uploads/2021/04/sb_pathfinder.mp3",
+      "source_sha256": "f20e3e9aaac2d947510ec971d7ea477320370091c3ea7b1541792c3fe5683e78",
+      "source_duration": 204.321927,
+      "excerpt_start_seconds": 137.0,
+      "excerpt_duration_seconds": 32,
+      "changes": "One continuous excerpt; level normalization; short entry and exit fades. Original game audio replaced.",
+      "credit": "'Pathfinder' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au",
+      "audio_stream_preserved": true
+    },
+    "original_audio": "F:\\__PROJECT_REPOS\\C2HELL\\social\\gameplay-videos\\04-baltic-front.mp4",
+    "opening": {
+      "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\04-baltic-front.webm",
+      "input_seek": 20.15,
+      "duration": 1.5,
+      "region": "baltic"
+    },
+    "duration": 32,
+    "resolution": "1080x1920",
+    "audio_preserved": true
+  },
+  {
+    "file": "05-red-sea-italy-hungnam.mp4",
+    "title": "COASTAL SHIELD",
+    "scenes": [
+      {
+        "region": "red-sea",
+        "label": "RED SEA",
+        "theater": "marrojo",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\05-red-sea.webm",
+        "level": "Red Sea traffic",
+        "weather": "clear",
+        "source_start": 20.17,
+        "input_seek": 22.21,
+        "duration": 9,
+        "subtitle": "Watch the coastal approaches."
+      },
+      {
+        "region": "italy",
+        "label": "ITALY",
+        "theater": "italia",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\02-saturation.webm",
+        "level": "Long night",
+        "weather": "fog",
+        "source_start": 13.835,
+        "input_seek": 15.395,
+        "duration": 9,
+        "subtitle": "Defend across the Mediterranean."
+      },
+      {
+        "region": "hungnam",
+        "label": "HUNGNAM · 1950",
+        "theater": "korea",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\08-hungnam-evacuation.webm",
+        "level": "The Hungnam evacuation",
+        "weather": "night",
+        "source_start": 8.405,
+        "input_seek": 10.085,
+        "duration": 9,
+        "subtitle": "Protect the evacuation."
+      }
+    ],
+    "en": "Three coasts. Three tactical situations.",
+    "es": "Tres costas. Tres situaciones tácticas.",
+    "music": {
+      "video": "05-red-sea-italy-hungnam.mp4",
+      "title": "Machina",
+      "artist": "Scott Buckley",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_page": "https://www.scottbuckley.com.au/library/machina/",
+      "download_url": "https://www.scottbuckley.com.au/library/wp-content/uploads/2019/12/sb_machina.mp3",
+      "source_sha256": "72f479c583fd1cb894584c51d4fb9b33200b098bd1b13195bd41d29586d9d344",
+      "source_duration": 290.895737,
+      "excerpt_start_seconds": 189.0,
+      "excerpt_duration_seconds": 32,
+      "changes": "One continuous excerpt; level normalization; short entry and exit fades. Original game audio replaced.",
+      "credit": "'Machina' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au",
+      "audio_stream_preserved": true
+    },
+    "original_audio": "F:\\__PROJECT_REPOS\\C2HELL\\social\\gameplay-videos\\05-red-sea.mp4",
+    "opening": {
+      "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\05-red-sea.webm",
+      "input_seek": 20.71,
+      "duration": 1.5,
+      "region": "red-sea"
+    },
+    "duration": 32,
+    "resolution": "1080x1920",
+    "audio_preserved": true
+  },
+  {
+    "file": "06-taiwan-balkans-red-sea.mp4",
+    "title": "UNDER PRESSURE",
+    "scenes": [
+      {
+        "region": "taiwan",
+        "label": "TAIWAN STRAIT",
+        "theater": "taiwan",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\06-taiwan-strait.webm",
+        "level": "Median line",
+        "weather": "storm",
+        "source_start": 9.253,
+        "input_seek": 11.333,
+        "duration": 9,
+        "subtitle": "Multiple contacts inbound."
+      },
+      {
+        "region": "balkans",
+        "label": "BALKANS",
+        "theater": "balcanes",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\07-balkan-skies.webm",
+        "level": "Danube ablaze",
+        "weather": "clear",
+        "source_start": 20.17,
+        "input_seek": 22.89,
+        "duration": 9,
+        "subtitle": "Scramble the fighters."
+      },
+      {
+        "region": "red-sea",
+        "label": "RED SEA",
+        "theater": "marrojo",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\05-red-sea.webm",
+        "level": "Red Sea traffic",
+        "weather": "clear",
+        "source_start": 13.835,
+        "input_seek": 15.875,
+        "duration": 9,
+        "subtitle": "Hold the defensive line."
+      }
+    ],
+    "en": "From the Pacific to Europe and the Red Sea.",
+    "es": "Del Pacífico a Europa y al mar Rojo.",
+    "music": {
+      "video": "06-taiwan-balkans-red-sea.mp4",
+      "title": "Helios",
+      "artist": "Scott Buckley",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_page": "https://www.scottbuckley.com.au/library/helios/",
+      "download_url": "https://www.scottbuckley.com.au/library/wp-content/uploads/2020/05/sb_helios.mp3",
+      "source_sha256": "43f7396f067cf3f2c9a5c6822ef5de800121140cdde91576e6dfc5562ea34b63",
+      "source_duration": 358.088912,
+      "excerpt_start_seconds": 313.0,
+      "excerpt_duration_seconds": 32,
+      "changes": "One continuous excerpt; level normalization; short entry and exit fades. Original game audio replaced.",
+      "credit": "'Helios' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au",
+      "audio_stream_preserved": true
+    },
+    "original_audio": "F:\\__PROJECT_REPOS\\C2HELL\\social\\gameplay-videos\\06-taiwan-strait.mp4",
+    "opening": {
+      "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\06-taiwan-strait.webm",
+      "input_seek": 9.833,
+      "duration": 1.5,
+      "region": "taiwan"
+    },
+    "duration": 32,
+    "resolution": "1080x1920",
+    "audio_preserved": true
+  },
+  {
+    "file": "07-italy-baltic-taiwan.mp4",
+    "title": "THREE FRONTS",
+    "scenes": [
+      {
+        "region": "italy",
+        "label": "ITALY",
+        "theater": "italia",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\02-saturation.webm",
+        "level": "Long night",
+        "weather": "fog",
+        "source_start": 24.695,
+        "input_seek": 26.255,
+        "duration": 9,
+        "subtitle": "Across the Mediterranean..."
+      },
+      {
+        "region": "baltic",
+        "label": "BALTIC",
+        "theater": "baltico",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\04-baltic-front.webm",
+        "level": "Baltic gateway",
+        "weather": "clear",
+        "source_start": 13.835,
+        "input_seek": 15.315,
+        "duration": 9,
+        "subtitle": "...into Baltic airspace..."
+      },
+      {
+        "region": "taiwan",
+        "label": "TAIWAN STRAIT",
+        "theater": "taiwan",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\06-taiwan-strait.webm",
+        "level": "Median line",
+        "weather": "storm",
+        "source_start": 12.259,
+        "input_seek": 14.339,
+        "duration": 9,
+        "subtitle": "...and on to the Pacific."
+      }
+    ],
+    "en": "One command console. Three frontlines.",
+    "es": "Una consola de mando. Tres frentes.",
+    "music": {
+      "video": "07-italy-baltic-taiwan.mp4",
+      "title": "The Climb",
+      "artist": "Scott Buckley",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_page": "https://www.scottbuckley.com.au/library/the-climb/",
+      "download_url": "https://www.scottbuckley.com.au/library/wp-content/uploads/2021/02/sb_theclimb.mp3",
+      "source_sha256": "791472ee1554311ca4191f1efc6b839b41fcb3139edc0ad0fd58292d95479343",
+      "source_duration": 347.087256,
+      "excerpt_start_seconds": 98.5,
+      "excerpt_duration_seconds": 32,
+      "changes": "One continuous excerpt; level normalization; short entry and exit fades. Original game audio replaced.",
+      "credit": "'The Climb' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au",
+      "audio_stream_preserved": true
+    },
+    "original_audio": "F:\\__PROJECT_REPOS\\C2HELL\\social\\gameplay-videos\\07-balkan-skies.mp4",
+    "opening": {
+      "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\02-saturation.webm",
+      "input_seek": 24.755,
+      "duration": 1.5,
+      "region": "italy"
+    },
+    "duration": 32,
+    "resolution": "1080x1920",
+    "audio_preserved": true
+  },
+  {
+    "file": "08-hungnam-red-sea-italy.mp4",
+    "title": "HOLD THE HARBOR",
+    "scenes": [
+      {
+        "region": "hungnam",
+        "label": "HUNGNAM · 1950",
+        "theater": "korea",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\08-hungnam-evacuation.webm",
+        "level": "The Hungnam evacuation",
+        "weather": "night",
+        "source_start": 20.17,
+        "input_seek": 21.85,
+        "duration": 9,
+        "subtitle": "Hungnam evacuation, 1950."
+      },
+      {
+        "region": "red-sea",
+        "label": "RED SEA",
+        "theater": "marrojo",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\05-red-sea.webm",
+        "level": "Red Sea traffic",
+        "weather": "clear",
+        "source_start": 24.695,
+        "input_seek": 26.735,
+        "duration": 9,
+        "subtitle": "A modern fictional theater."
+      },
+      {
+        "region": "italy",
+        "label": "ITALY",
+        "theater": "italia",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\02-saturation.webm",
+        "level": "Long night",
+        "weather": "fog",
+        "source_start": 10.215,
+        "input_seek": 11.775,
+        "duration": 9,
+        "subtitle": "A different defense to plan."
+      }
+    ],
+    "en": "From historical Hungnam to modern fictional theaters.",
+    "es": "De Hungnam histórico a teatros modernos ficticios.",
+    "music": {
+      "video": "08-hungnam-red-sea-italy.mp4",
+      "title": "Signal to Noise",
+      "artist": "Scott Buckley",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_page": "https://www.scottbuckley.com.au/library/signal-to-noise/",
+      "download_url": "https://www.scottbuckley.com.au/library/wp-content/uploads/2020/04/sb_signaltonoise.mp3",
+      "source_sha256": "47a2f15ecd65f1d7ef0418ee17ae31f4e724bdf73b2c2838aaa39ac1703d094e",
+      "source_duration": 353.498889,
+      "excerpt_start_seconds": 251.5,
+      "excerpt_duration_seconds": 32,
+      "changes": "One continuous excerpt; level normalization; short entry and exit fades. Original game audio replaced.",
+      "credit": "'Signal to Noise' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au",
+      "audio_stream_preserved": true
+    },
+    "original_audio": "F:\\__PROJECT_REPOS\\C2HELL\\social\\gameplay-videos\\08-hungnam-evacuation.mp4",
+    "opening": {
+      "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\08-hungnam-evacuation.webm",
+      "input_seek": 20.35,
+      "duration": 1.5,
+      "region": "hungnam"
+    },
+    "duration": 32,
+    "resolution": "1080x1920",
+    "audio_preserved": true
+  },
+  {
+    "file": "09-korea-australia-balkans.mp4",
+    "title": "THEN AND NOW",
+    "scenes": [
+      {
+        "region": "korea",
+        "label": "KOREA · 1950–1953",
+        "theater": "korea",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\09-korean-war.webm",
+        "level": "Operation Strangle",
+        "weather": "clear",
+        "source_start": 20.17,
+        "input_seek": 21.85,
+        "duration": 9,
+        "subtitle": "Historical aircraft in action."
+      },
+      {
+        "region": "australia",
+        "label": "NORTHERN AUSTRALIA",
+        "theater": "australia",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\01-take-command.webm",
+        "level": "Decoys",
+        "weather": "night",
+        "source_start": 13.835,
+        "input_seek": 15.355,
+        "duration": 9,
+        "subtitle": "Modern fighters airborne."
+      },
+      {
+        "region": "balkans",
+        "label": "BALKANS",
+        "theater": "balcanes",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\07-balkan-skies.webm",
+        "level": "Danube ablaze",
+        "weather": "clear",
+        "source_start": 13.835,
+        "input_seek": 16.555,
+        "duration": 9,
+        "subtitle": "Adapt your command decisions."
+      }
+    ],
+    "en": "Different eras. Different skies.",
+    "es": "Épocas distintas. Cielos distintos.",
+    "music": {
+      "video": "09-korea-australia-balkans.mp4",
+      "title": "Legionnaire (Original)",
+      "artist": "Scott Buckley",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_page": "https://www.scottbuckley.com.au/library/legionnaire/",
+      "download_url": "https://www.scottbuckley.com.au/wp-content/audio/sb_legionnaire.mp3",
+      "source_sha256": "49230c850b0d3a278aee2871ca684cf4bc87bf4dd1ecc8f453f425bff2dce27c",
+      "source_duration": 184.0,
+      "excerpt_start_seconds": 104.5,
+      "excerpt_duration_seconds": 32,
+      "changes": "One continuous excerpt; level normalization; short entry and exit fades. Original game audio replaced.",
+      "credit": "'Legionnaire (Original)' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au",
+      "audio_stream_preserved": true
+    },
+    "original_audio": "F:\\__PROJECT_REPOS\\C2HELL\\social\\gameplay-videos\\09-korean-war.mp4",
+    "opening": {
+      "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\09-korean-war.webm",
+      "input_seek": 20.35,
+      "duration": 1.5,
+      "region": "korea"
+    },
+    "duration": 32,
+    "resolution": "1080x1920",
+    "audio_preserved": true
+  },
+  {
+    "file": "10-australia-taiwan-baltic.mp4",
+    "title": "DEFEND THE SKY",
+    "scenes": [
+      {
+        "region": "australia",
+        "label": "NORTHERN AUSTRALIA",
+        "theater": "australia",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\01-take-command.webm",
+        "level": "Decoys",
+        "weather": "night",
+        "source_start": 24.695,
+        "input_seek": 26.215,
+        "duration": 9,
+        "subtitle": "Defend northern Australia."
+      },
+      {
+        "region": "taiwan",
+        "label": "TAIWAN STRAIT",
+        "theater": "taiwan",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\06-taiwan-strait.webm",
+        "level": "Median line",
+        "weather": "storm",
+        "source_start": 8.251,
+        "input_seek": 10.331,
+        "duration": 9,
+        "subtitle": "Cross the Taiwan Strait."
+      },
+      {
+        "region": "baltic",
+        "label": "BALTIC",
+        "theater": "baltico",
+        "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\04-baltic-front.webm",
+        "level": "Baltic gateway",
+        "weather": "clear",
+        "source_start": 24.695,
+        "input_seek": 26.175,
+        "duration": 9,
+        "subtitle": "Take command in the Baltic."
+      }
+    ],
+    "en": "Your next theater is waiting.",
+    "es": "Tu próximo teatro te espera.",
+    "music": {
+      "video": "10-australia-taiwan-baltic.mp4",
+      "title": "Juggernaut",
+      "artist": "Scott Buckley",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_page": "https://www.scottbuckley.com.au/library/juggernaut/",
+      "download_url": "https://www.scottbuckley.com.au/library/wp-content/uploads/2022/07/Juggernaut.mp3",
+      "source_sha256": "50be286d170f5a08791f1540b110fbbb4c0aa26e841084fceff0c908379e76f6",
+      "source_duration": 222.023039,
+      "excerpt_start_seconds": 175.5,
+      "excerpt_duration_seconds": 32,
+      "changes": "One continuous excerpt; level normalization; short entry and exit fades. Original game audio replaced.",
+      "credit": "'Juggernaut' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au",
+      "audio_stream_preserved": true
+    },
+    "original_audio": "F:\\__PROJECT_REPOS\\C2HELL\\social\\gameplay-videos\\10-under-pressure.mp4",
+    "opening": {
+      "source": "F:\\__PROJECT_REPOS\\C2HELL\\social\\global-gameplay-videos\\sources\\raw\\01-take-command.webm",
+      "input_seek": 24.715,
+      "duration": 1.5,
+      "region": "australia"
+    },
+    "duration": 32,
+    "resolution": "1080x1920",
+    "audio_preserved": true
+  }
+]
