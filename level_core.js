@@ -188,7 +188,100 @@
     return level ? { ok: true, level } : bad;
   }
 
-  const api = { LIMITS, blankLevel, validateLevel, canon, hashLevel, encodeLevel, decodeLevel };
+  // ---- Teatro (mapa) a partir del mundo generado ----
+  const REF_H = 1500;   // alto de mapa de referencia (unidades de juego) para el encuadre; computeH() del juego da 1100..1800
+  const LAT_MAX = 72;   // el encuadre nunca pasa de ±72° de latitud
+
+  // Semialtura en grados de latitud del encuadre: (H/2)/ky, con ky = kx/cos(lat), kx = 1000/span.
+  const halfLat = (lat, span, H) => (H / 2) * Math.cos(lat * Math.PI / 180) * span / 1000;
+
+  // Acota [lat, lon, span]: span 3..14, bordes superior/inferior dentro de ±72 y laterales dentro de ±180.
+  function clampView(v) {
+    const span = clamp(num(v && v[2], 10), LIMITS.spanMin, LIMITS.spanMax);
+    let lat = clamp(num(v && v[0], 40), -LAT_MAX, LAT_MAX);
+    for (let i = 0; i < 4; i++) { // la semialtura depende de la latitud: converge en pocas vueltas
+      const h = halfLat(lat, span, REF_H);
+      lat = clamp(lat, -LAT_MAX + h, LAT_MAX - h);
+    }
+    const lon = clamp(num(v && v[1], 0), -180 + span / 2, 180 - span / 2);
+    return [r2(lat), r2(lon), span];
+  }
+
+  function ringArea(r) {
+    let a = 0;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1];
+    return Math.abs(a) / 2;
+  }
+
+  // Misma prueba de rayo que inPoly de game.js (se duplica: esto corre también en Node).
+  function inPoly(poly, x, y) {
+    let c = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+  }
+
+  // Objeto que acepta loadTheater() del juego. `H` (alto del mapa) solo sirve para decidir qué países
+  // se recortan; la proyección del juego no depende de él. Si falta se usa REF_H.
+  // Cada país lleva además `b` (bbox) y `ar` (área) para pointSide; el juego los ignora.
+  function worldTheater(level, world, H) {
+    const view = clampView(level.view), latC = view[0], lonC = view[1], span = view[2];
+    const hh = num(H, REF_H) > 0 ? num(H, REF_H) : REF_H;
+    const kx = 1000 / span, ky = kx / Math.cos(latC * Math.PI / 180);
+    // encuadre ampliado un 50 % por cada lado
+    const dLon = span / 2 * 2, dLat = halfLat(latC, span, hh) * 2;
+    const f = [lonC - dLon, latC - dLat, lonC + dLon, latC + dLat];
+    const sides = level.sides || {};
+    const countries = [];
+    for (const c of (world && world.c) || []) {
+      const b = c.b;
+      if (!b || b[2] < f[0] || b[0] > f[2] || b[3] < f[1] || b[1] > f[3]) continue;
+      let ar = 0;
+      for (const r of c.r) ar += ringArea(r);
+      countries.push({ n: c.id, es: '', s: sides[c.id] || 'n', r: c.r, b, ar });
+    }
+    return {
+      id: 'user', real: false, latC, lonC, lonSpan: span, kx, ky, countries,
+      assets: (level.as || []).map((a, i) => ({ id: 'a' + i, name: 'ue.as.' + a[0], type: a[0], lat: a[1], lon: a[2], owner: null })),
+      sites: []
+    };
+  }
+
+  // 'f' | 'h' | 'n' del país más pequeño que contiene el punto (los enclaves ganan), o null si es agua.
+  function pointSide(T, lat, lon) {
+    let best = null;
+    for (const c of T.countries) {
+      if (c.b && (lon < c.b[0] || lon > c.b[2] || lat < c.b[1] || lat > c.b[3])) continue;
+      if (best && c.ar >= best.ar) continue;
+      for (const r of c.r) if (inPoly(r, lon, lat)) { best = c; break; }
+    }
+    return best ? best.s : null;
+  }
+
+  // Tierra con al menos una de 8 sondas a 0,15° en agua.
+  function isCoast(T, lat, lon) {
+    if (pointSide(T, lat, lon) === null) return false;
+    const d = 0.15;
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      if (pointSide(T, lat + Math.sin(a) * d, lon + Math.cos(a) * d) === null) return true;
+    }
+    return false;
+  }
+
+  // ¿Hay agua en alguna celda de una rejilla 12×12 sobre el encuadre?
+  function hasWater(T) {
+    const hl = halfLat(T.latC, T.lonSpan, REF_H), hw = T.lonSpan / 2;
+    for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) {
+      const lat = T.latC - hl + (2 * hl) * (i + 0.5) / 12, lon = T.lonC - hw + (2 * hw) * (j + 0.5) / 12;
+      if (pointSide(T, lat, lon) === null) return true;
+    }
+    return false;
+  }
+
+  const api = { LIMITS, blankLevel, validateLevel, canon, hashLevel, encodeLevel, decodeLevel, clampView, worldTheater, pointSide, isCoast, hasWater };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.C2_LEVEL = api;
 })();

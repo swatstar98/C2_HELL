@@ -125,3 +125,65 @@ test('decode rejects decompression bombs and oversized codes', async () => {
   assert.deepEqual(await L.decodeLevel(bomb), { ok: false, err: 'bad' });
   assert.deepEqual(await L.decodeLevel('C2L1.' + 'A'.repeat(L.LIMITS.maxCode)), { ok: false, err: 'bad' });
 });
+
+// ---- Teatro a partir del mapa mundial (fixture mínima) ----
+const sq = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+const WORLD = { v: 1, c: [
+  { id: '001', b: [-6, 38, -3, 42], r: [sq(-6, 38, -3, 42)] },
+  { id: '002', b: [-3, 38, 0, 42], r: [sq(-3, 38, 0, 42)] },
+  { id: '003', b: [100, -10, 110, 0], r: [sq(100, -10, 110, 0)] },
+  { id: '004', b: [-180, 44, 180, 50], r: [sq(-180, 44, 180, 50)] }, // antimeridiano: bbox global
+  { id: '005', b: [-5, 39, -4, 40], r: [sq(-5, 39, -4, 40)] }        // enclave dentro de 001
+] };
+const lvl = over => Object.assign(L.blankLevel(), { view: [40, -3, 6] }, over);
+
+test('theater keeps only nearby countries', () => {
+  const ids = L.worldTheater(lvl(), WORLD, 1500).countries.map(c => c.n);
+  assert.ok(ids.includes('001') && ids.includes('002'));
+  assert.ok(!ids.includes('003'));
+  assert.ok(ids.includes('004')); // bbox global se conserva
+});
+
+test('sides default neutral', () => {
+  const T = L.worldTheater(lvl({ sides: { '001': 'f' } }), WORLD, 1500);
+  assert.equal(L.pointSide(T, 41.5, -5.5), 'f');
+  assert.equal(L.pointSide(T, 41.5, -1), 'n');
+});
+
+test('no names in theater', () => {
+  const T = L.worldTheater(lvl(), WORLD, 1500);
+  assert.ok(T.countries.every(c => c.es === ''));
+  assert.equal(T.id, 'user'); assert.equal(T.real, false); assert.deepEqual(T.sites, []);
+});
+
+test('theater assets map from level.as', () => {
+  const T = L.worldTheater(lvl({ as: [['capital', 40, -4], ['port', 41, -1]] }), WORLD, 1500);
+  assert.deepEqual(T.assets[1], { id: 'a1', name: 'ue.as.port', type: 'port', lat: 41, lon: -1, owner: null });
+});
+
+test('pointSide / isCoast / hasWater', () => {
+  const T = L.worldTheater(lvl(), WORLD, 1500);
+  assert.equal(L.isCoast(T, 40, -0.05), true);   // costa este de 002
+  assert.equal(L.isCoast(T, 41, -4.5), false);   // interior de 001
+  assert.equal(L.pointSide(T, 41, 5), null);     // mar
+  assert.equal(L.hasWater(T), true);
+});
+
+test('pointSide picks the smallest country (enclave)', () => {
+  const T = L.worldTheater(lvl({ sides: { '005': 'h', '001': 'f' } }), WORLD, 1500);
+  assert.equal(L.pointSide(T, 39.5, -4.5), 'h');
+  assert.equal(L.pointSide(T, 41, -5), 'f');
+});
+
+test('theater at frame limits has finite coordinates', () => {
+  const v = L.clampView([89, 179, 20]);
+  assert.equal(v[2], 14);
+  assert.ok(v[0] <= 72 && v[0] >= -72 && v[1] + 7 <= 180);
+  const T = L.worldTheater(lvl({ view: v }), WORLD, 1500);
+  assert.ok(isFinite(T.kx) && isFinite(T.ky) && isFinite(T.latC) && isFinite(T.lonC));
+  for (const c of T.countries) for (const r of c.r) for (const p of r) {
+    assert.ok(isFinite(500 + (p[0] - T.lonC) * T.kx) && isFinite(750 - (p[1] - T.latC) * T.ky));
+  }
+  const lo = L.clampView([-89, -179, 1]);
+  assert.equal(lo[2], 3); assert.ok(lo[0] >= -72 && lo[1] - 1.5 >= -180);
+});
