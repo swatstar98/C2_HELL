@@ -6,7 +6,7 @@
   // Todos los límites numéricos/de texto que usa la validación (la UI del editor los lee de aquí).
   const LIMITS = {
     name: 40, brief: 280, author: 20,
-    maxAssets: 8, maxSites: 6, maxWaves: 30, maxSides: 250,
+    maxAssets: 8, maxSites: 6, maxWaves: 30, maxSides: 250, sideSlug: 60, maxCode: 16384, maxJson: 65536,
     kindMin: 0, kindMax: 40,            // drones/señuelos/crucero/balístico por oleada
     tMin: 0, tMax: 600,                 // segundos de la oleada
     crMin: 100, crMax: 3000,            // créditos iniciales
@@ -22,6 +22,7 @@
   const FLEET = ['f16', 'f15e', 'e2', 'ah64', 'tanker', 'mq9'];
   const GOALS = ['survive', 'keep', 'evac', 'strike', 'ace'];
   const CODE_PREFIX = 'C2L1.';
+  const SIDE_ID = /^([0-9]{3}|x-[a-z0-9-]+)$/;
 
   const num = (x, d) => (typeof x === 'number' && isFinite(x)) ? x : d;
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -100,7 +101,7 @@
       let n = 0;
       for (const id of Object.keys(raw.sides)) {
         if (n >= L.maxSides) break;
-        if (!/^[A-Za-z0-9_-]{1,12}$/.test(id)) continue;
+        if (!SIDE_ID.test(id) || id.length > L.sideSlug + 2) continue;
         const v = raw.sides[id];
         if (v === 'f' || v === 'h') { sides[id] = v; n++; }
       }
@@ -138,9 +139,20 @@
     return h.toString(16).padStart(8, '0');
   }
 
-  async function pipe(bytes, stream) {
-    const out = new Blob([bytes]).stream().pipeThrough(stream);
-    return new Uint8Array(await new Response(out).arrayBuffer());
+  // Lee el flujo por trozos; si la salida supera `max` bytes aborta (anti bomba de descompresión).
+  async function pipe(bytes, stream, max) {
+    const reader = new Blob([bytes]).stream().pipeThrough(stream).getReader();
+    const parts = []; let n = 0;
+    for (;;) {
+      const r = await reader.read();
+      if (r.done) break;
+      n += r.value.length;
+      if (max && n > max) { try { await reader.cancel(); } catch (e) { /* ignore */ } throw new Error('too big'); }
+      parts.push(r.value);
+    }
+    const out = new Uint8Array(n); let o = 0;
+    for (const p of parts) { out.set(p, o); o += p.length; }
+    return out;
   }
   function b64u(bytes) {
     let s = '';
@@ -164,10 +176,10 @@
   async function decodeLevel(text) {
     const bad = { ok: false, err: 'bad' };
     const m = typeof text === 'string' && /C2L1\.[A-Za-z0-9_-]+/.exec(text);
-    if (!m) return bad;
+    if (!m || m[0].length > LIMITS.maxCode) return bad;
     let raw;
     try {
-      const bytes = await pipe(unb64u(m[0].slice(CODE_PREFIX.length)), new DecompressionStream('deflate-raw'));
+      const bytes = await pipe(unb64u(m[0].slice(CODE_PREFIX.length)), new DecompressionStream('deflate-raw'), LIMITS.maxJson);
       raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     } catch (e) { return bad; }
     if (!isObj(raw)) return bad;

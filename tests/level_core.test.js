@@ -112,3 +112,16 @@ test('hash ignores key order', () => {
   assert.equal(L.hashLevel(a), L.hashLevel(b));
   assert.notEqual(L.hashLevel(a), L.hashLevel(base({ cr: 700 })));
 });
+
+test('sides keep real country ids', () => {
+  const lv = L.validateLevel(base({ sides: { 'x-ashmore-and-cartier-is': 'h', '840': 'f', 'xx': 'f', 'es': 'f' } }));
+  assert.deepEqual(lv.sides, { 'x-ashmore-and-cartier-is': 'h', '840': 'f' });
+});
+
+test('decode rejects decompression bombs and oversized codes', async () => {
+  const zlib = require('node:zlib');
+  const bomb = 'C2L1.' + zlib.deflateRawSync(Buffer.from(JSON.stringify({ v: 1, name: 'x'.repeat(1 << 20) }))).toString('base64url');
+  assert.ok(bomb.length < L.LIMITS.maxCode);
+  assert.deepEqual(await L.decodeLevel(bomb), { ok: false, err: 'bad' });
+  assert.deepEqual(await L.decodeLevel('C2L1.' + 'A'.repeat(L.LIMITS.maxCode)), { ok: false, err: 'bad' });
+});
