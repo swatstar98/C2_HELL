@@ -36,9 +36,9 @@ test('generador de niveles: oleadas coherentes (niveles 1-30 × 3 dificultades)'
 
 // Simulación sin intervención hasta que termina la partida: no debe lanzar, ni producir NaN, ni colgarse
 async function play(pg, spec) {
-  return pg.evaluate(({ spec, BAD }) => {
+  return pg.evaluate(async ({ spec, BAD }) => {
     const A = __C2; const bad = new Function('return (' + BAD + ')()');
-    if (spec.hist) A.newGame(1, { mode: 'hist', camp: 'korea', m: spec.hist }); else if (spec.mode === 'daily') A.newGame(1, A.dailyConfig('2026-10-12')); else if (spec.mode === 'endless') A.newGame(1, { mode: 'endless', seed: 12345, L: 7, theater: 0, weather: 'clear' }); else A.newGame(spec.n);
+    if (spec.user) await A.startUserLevel(spec.user, {}); else if (spec.hist) A.newGame(1, { mode: 'hist', camp: 'korea', m: spec.hist }); else if (spec.mode === 'daily') A.newGame(1, A.dailyConfig('2026-10-12')); else if (spec.mode === 'endless') A.newGame(1, { mode: 'endless', seed: 12345, L: 7, theater: 0, weather: 'clear' }); else A.newGame(spec.n);
     const G = A.G; G.demo = false;
     if (spec.defend) { let seed = 7; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296; const keys = ['mrad', 'shorad', 'gun', 'radar', 'mrad', 'bmd']; for (let i = 0; i < 400 && G.credits > 40; i++) { const D = A.SAM[keys[i % keys.length]]; if (D) A.placeUnit(D, 40 + rnd() * 920, 40 + rnd() * (1000 * A.view.h / A.view.w - 80)); } }
     A.startOps(1); let i = 0, errs = []; const max = spec.max || 12000;
@@ -56,6 +56,93 @@ const missions = FULL ? Array.from({ length: 24 }, (_, i) => i + 1) : [1, 5, 9, 
 for (const m of missions) test('simulación completa · misión Corea ' + m, async () => {
   const pg = await page('lang=es&unlock&nointro');
   const r = await play(pg, { hist: m, defend: true, max: 9000 }); assert.deepEqual(r.bad, []); assert.ok(r.over || r.steps >= 9000); assert.ok(r.threats > 0 && r.units > 0, JSON.stringify(r));
+  noErrs(pg); await pg.context().close();
+});
+// ---- niveles de jugador (modo 'user') ----
+// Iberia con España propia y Marruecos hostil: dos rampas, cinco oleadas (la 1.ª sale de la rampa 0, la 3.ª es furtiva)
+const ULVL = { v: 1, name: 'Test <b>&</b>', brief: '', author: '', basedOn: '', view: [40, -3.7, 10], wx: 'clear', sides: { 724: 'f', 504: 'h' },
+  as: [['capital', 40.42, -3.7], ['airbase', 37.4, -5.9], ['airbase', 41.6, -0.9], ['port', 39.47, -0.38]], sites: [[34.6, -4.5], [35.0, -2.5]], goal: { t: 'survive' },
+  waves: [{ t: 5, d: 6, x: 2, c: 0, b: 0, s: 0, st: 0 }, { t: 30, d: 6, x: 0, c: 2, b: 0, s: -1, st: 0 }, { t: 60, d: 4, x: 0, c: 2, b: 1, s: 1, st: 1 }, { t: 90, d: 8, x: 0, c: 2, b: 1, s: -1, st: 0 }, { t: 120, d: 8, x: 2, c: 3, b: 2, s: -1, st: 0 }],
+  cr: 900, inc: 5, def: ['gun', 'shorad', 'mrad', 'radar'], fleet: { f16: 2, f15e: 0, e2: 1, ah64: 0, tanker: 0, mq9: 0 } };
+const ulvl = o => Object.assign(JSON.parse(JSON.stringify(ULVL)), o || {});
+test('user level plays to the end with no NaN', async () => {
+  const pg = await page('lang=en&nointro');
+  const r = await play(pg, { user: ulvl(), defend: true, max: 9000 });
+  assert.deepEqual(r.bad, []); assert.ok(r.over || r.steps >= 9000); assert.ok(r.threats > 0, JSON.stringify(r));
+  noErrs(pg); await pg.context().close();
+});
+test('user level is free (no store gate)', async () => {
+  const pg = await page('lang=en&nointro', { store: true });
+  const r = await pg.evaluate(async L => { const A = __C2; const free = A.Store.modes(); await A.startUserLevel(L, {}); const d = document.createElement('div'); d.innerHTML = A.G.lv.name; return { free, mode: A.G.mode, ov: document.getElementById('overlay').classList.contains('hidden'), name: d.textContent === L.name && !d.children.length }; }, ulvl());
+  assert.deepEqual(r, { free: false, mode: 'user', ov: true, name: true }, 'gratis, sin tienda, y el nombre ajeno escapado');
+  noErrs(pg); await pg.context().close();
+});
+test('user level: only allowed units in dock', async () => {
+  const pg = await page('lang=en&nointro');
+  const r = await pg.evaluate(async L => {
+    const A = __C2, ids = () => [...document.querySelectorAll('#cards .card[data-id]')].map(e => e.dataset.id);
+    await A.startUserLevel(L, {}); A.UI.tab = 'def'; A.buildDock(); const def = ids(); A.UI.tab = 'air'; A.buildDock(); const air = ids(); A.UI.tab = 'def'; A.buildDock();
+    return { def, air, n: A.G.n };
+  }, ulvl({ def: ['gun', 'radar'], fleet: { f16: 0, f15e: 0, e2: 1, ah64: 0, tanker: 0, mq9: 0 } }));
+  assert.deepEqual(r, { def: ['gun', 'radar'], air: ['e2'], n: 99 });
+  noErrs(pg); await pg.context().close();
+});
+test('user level: no rewards, local best only', async () => {
+  const pg = await page('lang=en&nointro');
+  const r = await pg.evaluate(async L => {
+    const A = __C2, st = window.C2_LEVEL.makeStore(), snap = () => { const p = A.progress(); return { cp: p.cp, played: p.life.played || 0, ach: Object.keys(p.ach).length }; };
+    st.put({ key: 'k1', origin: 'mine', level: L, wonHash: null, best: null });
+    const before = snap(); await A.startUserLevel(L, { key: 'k1' }); A.G.stats.kills = 400; A.G.stats.cleanWaves = 5; A.endMode(true);
+    const after = snap(), rec = st.get('k1');
+    return { same: JSON.stringify(before) === JSON.stringify(after), best: rec.best && rec.best.win, score: rec.best && rec.best.score > 0, share: st.canShare(rec) };
+  }, ulvl());
+  assert.deepEqual(r, { same: true, best: true, score: true, share: true });
+  noErrs(pg); await pg.context().close();
+});
+test('user level: end screen offers Retry and Back', async () => {
+  const pg = await page('lang=en&nointro');
+  await pg.evaluate(async L => { await __C2.startUserLevel(L, {}); __C2.G.demo = false; __C2.endMode(false); }, ulvl());
+  await pg.waitForSelector('#overlay [data-a=retry]', { timeout: 5000 });
+  assert.ok(await pg.evaluate(() => !!document.querySelector('#overlay [data-a=back]')));
+  await pg.click('#overlay [data-a=retry]');
+  assert.equal(await pg.evaluate(() => __C2.G.mode + ':' + __C2.G.over), 'user:false', 'Retry vuelve a jugar el mismo nivel');
+  noErrs(pg); await pg.context().close();
+});
+test('user level: upgrades ignored', async () => {
+  const pg = await page('lang=en&nointro', seed({ up: { budget: 5, fleet: 3, income: 5 }, cp: 0 }));
+  const r = await pg.evaluate(async L => { const A = __C2; await A.startUserLevel(L, {}); return { cr: A.G.credits, f16: A.G.air.filter(a => a.type === 'f16').length, inc: A.G.lv.income, diff: A.G.lv.diff }; }, ulvl());
+  assert.deepEqual(r, { cr: 900, f16: 2, inc: 5, diff: 'normal' });
+  noErrs(pg); await pg.context().close();
+});
+test('user level: wave with dead source site falls back', async () => {
+  const pg = await page('lang=en&nointro');
+  const r = await pg.evaluate(async L => {
+    const A = __C2; await A.startUserLevel(L, {}); const G = A.G; G.demo = false; A.setSpeed(0);
+    A.spawnWave(G.lv.waves[0], 0); const fixed = G.pending.every(p => p.site === G.sites[0]); G.pending.length = 0;
+    A.spawnWave(G.lv.waves[2], 2); const stealth = G.pending.every(p => p.detectionMultiplier === .45 && p.site === G.sites[1]); G.pending.length = 0;
+    G.sites[0].alive = false; A.spawnWave(G.lv.waves[0], 0); const fb = G.pending.length > 0 && G.pending.every(p => p.site === G.sites[1]); G.pending.length = 0;
+    G.sites[1].alive = false; let threw = false; try { A.spawnWave(G.lv.waves[0], 0); } catch (e) { threw = true; }
+    A.setEventLogOpen && A.setEventLogOpen(true);
+    const supp = A.tr('log.waveSupp', { i: 1 }), logged = document.getElementById('log').textContent.includes(supp);
+    return { fixed, stealth, fb, threw, logged, pend: G.pending.length };
+  }, ulvl());
+  assert.deepEqual(r, { fixed: true, stealth: true, fb: true, threw: false, logged: true, pend: 0 });
+  noErrs(pg); await pg.context().close();
+});
+test('user level: no real names on map', async () => {
+  const pg = await page('lang=es&nointro', { init: () => { const f = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { if (window.__txt) window.__txt.push(String(t)); return f.call(this, t, ...a); }; } });
+  const r = await pg.evaluate(async L => {
+    const A = __C2; await A.startUserLevel(L, {}); window.__txt = []; A.resize(); const txt = window.__txt; window.__txt = null;
+    return { es: A.MAP.countries.every(c => c.es === ''), labels: [...new Set(txt.filter(t => !/°/.test(t)))].sort(), hostile: A.tr('map.hostile'), own: A.tr('map.own'), assets: A.G.assets.map(a => a.name) };
+  }, ulvl());
+  assert.ok(r.es); assert.deepEqual(r.labels, [r.hostile, r.own].sort());
+  assert.deepEqual(r.assets, ['Capital 1', 'Base aérea 1', 'Base aérea 2', 'Puerto 1']);
+  noErrs(pg); await pg.context().close();
+});
+test('user level: world map lazy', async () => {
+  const pg = await page('lang=en&nointro');
+  assert.equal(await pg.evaluate(() => typeof window.C2_WORLD), 'undefined');
+  assert.equal(await pg.evaluate(async L => { await __C2.startUserLevel(L, {}); return typeof window.C2_WORLD; }, ulvl()), 'object');
   noErrs(pg); await pg.context().close();
 });
 for (const mode of ['daily', 'endless']) test('simulación · modo ' + mode, async () => {

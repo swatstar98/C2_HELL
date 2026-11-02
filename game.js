@@ -16,6 +16,7 @@ const sround = x => { const f = Math.floor(x); return f + (LRND() < x - f ? 1 : 
 const mmss = s => { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const mulberry = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const pkOf = (tab, kind) => tab[kind] !== undefined ? tab[kind] : (tab.drone || 0);
+const esc = s => String(s).replace(/[&<>"']/g, ch => '&#' + ch.charCodeAt(0) + ';');   // texto ajeno (niveles de jugador) antes de ir a innerHTML
 
 let ERA = null;   // orden de batalla de la campaña histórica en curso (null = campaña moderna); ERA.str sustituye textos de interfaz
 const tr = (k, p, d) => {
@@ -130,10 +131,13 @@ function loadTheater(idx, H) {
     c.vis = k; if (k >= 5) c.lab = [sx / k, sy / k];
   }
   if (!T.real) { const hs = cs.filter(c => c.s === 'h').sort((a, b) => b.vis - a.vis); hs.forEach((c, i) => { c.hostile = i === 0; if (i) c.noLab = true; }); }
+  if (T.id === 'user') {   // nivel de jugador: sin nombres reales; solo «hostil» y «propio» sobre el mayor país visible de cada bando
+    for (const s of ['h', 'f']) { const c = cs.filter(q => q.s === s && q.lab).sort((a, b) => b.vis - a.vis)[0]; if (c) { c.noLab = false; c.own = s === 'f'; } }
+  }
   MAP = { T, proj, countries: cs, land: cs.filter(c => c.s === 'f' || (T.real && c.k)), front: T.front || null };
   return MAP;
 }
-const cname = co => co.hostile ? tr('map.hostile') : I18N.lang === 'es' ? co.es : co.n.toUpperCase();
+const cname = co => co.hostile ? tr('map.hostile') : co.own ? tr('map.own') : I18N.lang === 'es' ? co.es : co.n.toUpperCase();
 const onLand = (x, y) => MAP.land.some(c => c.rings.some(r => inPoly(r, x, y)));
 function computeH() { const w = $('#mapwrap'); const r = w && w.clientWidth ? w.clientHeight / w.clientWidth : 1.5; return clamp(Math.round(1000 * r), 1100, 1800); }
 
@@ -287,19 +291,21 @@ function buzz(ms) {   // en la app nativa se usa el plugin Haptics de Capacitor 
 function newGame(n, cfg) {
   if (view.zoom !== 1) resetZoom();
   cfg = cfg || null;
-  if (cfg && cfg.mode === 'tut') { /* el tutorial es gratis y siempre accesible */ } else if (cfg && cfg.mode === 'hist') { if (histPaid(HIST[cfg.camp], cfg.m)) return showStore(() => showCamp(cfg.camp)); } else if (cfg ? !Store.modes() : !Store.theater(theaterOf(n))) return showStore(showMenu);
+  if (cfg && (cfg.mode === 'tut' || cfg.mode === 'user')) { /* el tutorial y los niveles de jugador son gratis y siempre accesibles */ } else if (cfg && cfg.mode === 'hist') { if (histPaid(HIST[cfg.camp], cfg.m)) return showStore(() => showCamp(cfg.camp)); } else if (cfg ? !Store.modes() : !Store.theater(theaterOf(n))) return showStore(showMenu);
   const lv = cfg ? buildModeLevel(cfg) : makeLevel(n); n = lv.n; coachHide();
   applyEra(cfg && cfg.mode === 'hist' ? HIST[cfg.camp].era : null); retextStatic();
-  const up = cfg && cfg.mode === 'hist' ? Object.assign({}, histGet(cfg.camp).h.up) : (progress().up || {});   // cada campaña histórica tiene sus propias mejoras (save.hist[id].up)
+  const up = cfg && cfg.mode === 'hist' ? Object.assign({}, histGet(cfg.camp).h.up) : cfg && cfg.mode === 'user' ? {} : (progress().up || {});   // cada campaña histórica tiene sus propias mejoras (save.hist[id].up); los niveles de jugador, ninguna
   loadTheater(lv.tobj || lv.theater, computeH()); resize();
   G = { up, n, lv, mode: cfg ? cfg.mode : 'camp', cfg, hist: cfg && cfg.mode === 'hist' ? { camp: cfg.camp, m: cfg.m } : null, noteIdx: 0, t: 0, speed: 0, phase: 'prep', over: false, endTimer: 0, credits: Math.round(lv.credits * (1 + .1 * (up.budget || 0))), id: 1, waveIdx: 0, plannedAir: [],
         assets: [], units: [], sites: [], threats: [], pending: [], missiles: [], fx: [], air: [], sel: null, buyBase: null, armQueue: [], armResponse: null,
         stats: { kills: 0, leaked: 0, fired: 0, spent: 0, value: 0, armInterceptBonus: 0, airLost: 0, strikes: 0, spentCredits: 0, evaded: 0,
           killKind: {}, armLost: 0, streak: 0, bestStreak: 0, cleanWaves: 0, detSum: 0, detN: 0, earlySite: false, sitesKilled: 0, sorties: 0, jams: 0, ordersOk: 0 } };
   SND.syncAmbience();
+  const ueN = {};   // niveles de jugador: nombre genérico numerado por tipo («Base aérea 2»)
   for (const a of MAP.T.assets) {
     const p = MAP.proj(a.lat, a.lon), o = Object.assign({ hp: 100, maxhp: 100, emit: true, rdown: 0 }, ASSET_TYPE[a.type], { id: a.id, type: a.type, owner: a.owner || null, x: p[0], y: p[1] });
-    Object.defineProperty(o, 'name', { get: () => tr('pl.' + a.name, null, a.name), enumerable: true }); G.assets.push(o);
+    const k = G.mode === 'user' || /^ue\./.test(a.name) ? (ueN[a.type] = (ueN[a.type] || 0) + 1) : 0;
+    Object.defineProperty(o, 'name', { get: () => k ? tr('ue.as.' + a.type, { n: k }) : tr('pl.' + a.name, null, a.name), enumerable: true }); G.assets.push(o);
   }
   const rs = mulberry((cfg && cfg.seed != null ? cfg.seed : n) * 7919 + 13), order = MAP.T.sites.map((_, i) => i).sort(() => rs() - .5);
   if (lv.siteList) lv.siteList.forEach((q, i) => {   // aeródromos hostiles con nombre propio; los que caen fuera de la vista entran desde el borde del mapa
@@ -319,7 +325,7 @@ function newGame(n, cfg) {
   $('#overlay').classList.add('hidden');
   G.tut = null; G.tutT = 0; goalInit();
   if (cfg && cfg.mode === 'tut') coachStart();
-  log(tr('log.level', { n, name: lv.name.toUpperCase(), th: tr('th.' + MAP.T.id + '.name').toUpperCase() }));
+  log(lv.user ? tr('ue.play', { name: lv.user.name }) : tr('log.level', { n, name: lv.name.toUpperCase(), th: tr('th.' + MAP.T.id + '.name').toUpperCase() }));
   if (G.hist) histIntro();
 }
 const CALL_OFF = { f16: 0, f15e: 6, ah64: 12, mq9: 18, e2: 20 };
@@ -961,7 +967,7 @@ function buildDock() {
     }
     let ki = 0;
     for (const D of list) {
-      if (G.n < D.unlock) continue;
+      if (G.n < D.unlock || (G.lv.allow && !G.lv.allow[isAir ? 'air' : 'sam'].has(D.id))) continue;
       const el = document.createElement('div');
       el.className = 'card'; el.dataset.id = D.id;
       let inner = '<div class="n">' + D.short + '</div><div class="c" data-c>◈ ' + D.cost + '</div>';
@@ -1203,9 +1209,11 @@ function spawnWave(w, idx) {
   const alive = G.sites.filter(s => s.alive);
   if (!alive.length) { log(tr('log.waveSupp', { i: idx + 1 }), 'good'); return; }
   const sites = alive.slice().sort(() => Math.random() - .5), ft = w.focus ? pickTargetAsset() : null, batch = [];
+  const src = w.site >= 0 && G.sites[w.site] && G.sites[w.site].alive ? G.sites[w.site] : null;   // oleada con rampa fija (niveles de jugador); si ha caído, una viva al azar
+  const dm = w.stealth ? .45 : G.lv.stealth ? G.lv.stealth.detectionMultiplier : 1;
   for (const it of w.items) for (let i = 0; i < it.count; i++) {
-    const s = ft ? sites[batch.length % Math.min(2, sites.length)] : pick(alive);
-    batch.push({ kind: it.kind, site: s, wave: idx, delay: rnd(0, Math.min(5, .3 * it.count + 1)), target: it.kind === 'arm' ? null : ft, evasive: (it.kind === 'drone' || it.kind === 'decoy') && Math.random() < (G.lv.evasive || 0), detectionMultiplier: G.lv.stealth ? G.lv.stealth.detectionMultiplier : 1 });
+    const s = src || (ft ? sites[batch.length % Math.min(2, sites.length)] : pick(alive));
+    batch.push({ kind: it.kind, site: s, wave: idx, delay: rnd(0, Math.min(5, .3 * it.count + 1)), target: it.kind === 'arm' ? null : ft, evasive: (it.kind === 'drone' || it.kind === 'decoy') && Math.random() < (G.lv.evasive || 0), detectionMultiplier: dm });
   }
   const twoAxis = ft && new Set(batch.map(p => p.site)).size >= 2;
   if (ft) {   // llegada simultánea de todos los vectores
@@ -1805,7 +1813,7 @@ function renderPanel() {
     let any = false;
     if (r.sanct) h += '<div class="sub" style="color:var(--amber)">' + tr('hist.sanct') + '</div>';
     else for (const type of ['f15e', 'f16', 'ah64', 'mq9']) {
-      const D = AIR[type]; if (G.n < D.unlock) continue;
+      const D = AIR[type]; if (G.n < D.unlock || (G.lv.allow && !G.lv.allow.air.has(type))) continue;
       const rc = G.phase === 'prep' ? planSlots(type) : readyCount(type), p = strikeP(D, r), bs = bestReady(type, r.x, r.y);
       let acc = p; for (const e of enr) acc = 1 - (1 - acc) * (1 - strikeP(e.def, r));
       any = true;
@@ -1819,7 +1827,7 @@ function renderPanel() {
       '<div class="row"><span>' + tr('p.impactIn') + '</span><span>' + Math.ceil(eta) + 's</span></div>';
     if (r.kind === 'arm') h += '<div class="sub">' + tr('p.armHint', { n: tgt.name }) + '</div><button class="pbtn danger" data-a="emit-t">' + tgt.name + ': ' + (isEmitting(tgt) ? tr('p.turnOff') : tr('p.turnOn')) + '</button>';
     for (const type of ['f16', 'f15e', 'ah64']) {
-      const D = AIR[type]; if (G.n < D.unlock) continue;
+      const D = AIR[type]; if (G.n < D.unlock || (G.lv.allow && !G.lv.allow.air.has(type))) continue;
       const pk = interceptPk(D, r), rc = readyCount(type), bs = bestReady(type, r.x, r.y);
       const t2 = bs ? dst(bs.home.x, bs.home.y, r.x, r.y) / D.speed : 0;
       const blocked = G.phase !== 'ops' ? tr('p.cover.phase') : pk <= 0 ? tr('p.cover.type') : !rc ? airUnavailableReason(type) : '';
@@ -2662,6 +2670,7 @@ function endlessConfig() { const seed = (Math.random() * 1e9) | 0, r = mulberry(
 function buildModeLevel(cfg) {
   if (cfg.mode === 'tut') return tutLevel(cfg.lesson);
   if (cfg.mode === 'hist') return histLevel(cfg);
+  if (cfg.mode === 'user') return userLevel(cfg);
   if (cfg.mode === 'endless') {
     const lv = makeLevel(cfg.L || 7, { endless: true, theater: cfg.theater, weather: cfg.weather, seed: cfg.seed, name: () => tr('md.endless') });
     lv.waves.push(endlessWave(0, lv)); lv.waves.push(endlessWave(1, lv)); return lv;
@@ -2672,6 +2681,7 @@ function buildModeLevel(cfg) {
 }
 function endMode(win) {
   if (G.mode === 'hist') return endHist(win);
+  if (G.mode === 'user') return endUser(win);
   if (G.mode === 'tut') { coachEnd(false); if (win) { SND.win && SND.win(); } setTimeout(() => showTutEnd(win), win ? 700 : 900); return; }
   const s = G.stats, m = G.mode, p = progress(), ig = Math.round(integrity());
   const score = Math.round(s.kills * 10 + s.armInterceptBonus + s.cleanWaves * 60 + (m === 'endless' ? G.waveIdx * 40 : win ? 500 + ig * 8 : 0));
@@ -2723,6 +2733,44 @@ function showModeEnd(d) {
   $('[data-a=retry]', o).onclick = () => newGame(G.n, d.m === 'endless' ? endlessConfig() : cfg);
   $('[data-a=modes]', o).onclick = showModes; $('[data-a=menu]', o).onclick = showMenu; if ($('[data-a=replay]', o)) $('[data-a=replay]', o).onclick = () => startReplay(() => showModeEnd(d));
 }
+/* ============================ NIVELES DE JUGADOR (modo 'user') ============================
+ * cfg = { mode:'user', level, key?, back? }: level ya saneado (C2_LEVEL.validateLevel). Gratis, sin mejoras ni dificultad, y sin PM, estrellas,
+ * logros, p.life ni Net.score: solo guarda el mejor resultado local en el almacén de niveles (c2hell.levels). */
+const LVL = window.C2_LEVEL, LVLS = LVL.makeStore();
+const UE_KIND = [['d', 'drone'], ['x', 'decoy'], ['c', 'cruise'], ['b', 'ballistic']];
+function userLevel(cfg) {
+  const L = cfg.level, tobj = LVL.worldTheater(L, window.C2_WORLD, computeH()), fleet = {};
+  const base = L.as.some(a => a[0] === 'airbase');
+  for (const k in L.fleet) if (L.fleet[k] > 0 && base) fleet[k] = L.fleet[k];   // sin base aérea no hay dónde alojar aviones
+  const waves = L.waves.map(w => ({ t: w.t, items: UE_KIND.filter(q => w[q[0]] > 0).map(q => ({ kind: q[1], count: w[q[0]] })), site: w.s, stealth: !!w.st }));
+  return { diff: 'normal', weather: L.wx, evasive: 0, events: [], rule: null, endless: false, pmMul: 0, n: 99, theater: 0, tobj, name: esc(L.name), waves, spawnWin: 236,   // name va escapado: se pinta con innerHTML (pausa, victoria)
+    nSites: L.sites.length, siteList: L.sites.map((p, i) => [tr('ue.site', { n: i + 1 }), p[0], p[1]]), goal: L.goal ? Object.assign({}, L.goal) : null, lim: 1,
+    credits: L.cr, income: L.inc, siteDef: .05, fleet, allow: { sam: new Set(L.def), air: new Set(Object.keys(fleet)) }, user: { key: cfg.key || null, name: L.name } };
+}
+async function startUserLevel(level, opts) { await loadWorld(); newGame(1, { mode: 'user', level, ...opts }); }
+function endUser(win) {
+  const s = G.stats, ig = Math.round(integrity()), key = G.lv.user.key, rec = key ? LVLS.get(key) : null, o = rec && rec.best;
+  const score = Math.round(s.kills * 10 + s.armInterceptBonus + s.cleanWaves * 60 + (win ? 500 + ig * 8 : 0));
+  const newBest = !!rec && (!o || (win && !o.win) || (!!win === !!o.win && score > o.score));
+  if (rec) {
+    LVLS.recordBest(key, { win, score, t: Math.round(G.t) });
+    if (win && LVL.hashLevel(rec.level) === LVL.hashLevel(G.cfg.level)) LVLS.markWon(key);   // solo si se ganó la versión guardada
+  }
+  const d = { win, score, ig, newBest, best: rec ? (LVLS.get(key) || {}).best : null, why: G.goalFail };
+  if (win) startVictory(d, () => showUserEnd(d)); else { SND.lose(); buzz(120); VO.say('lose', null, true, 500); setTimeout(() => showUserEnd(d), 900); }
+}
+function showUserEnd(d) {
+  const s = G.stats, cfg = G.cfg;
+  const o = showOverlay('<h2 class="stamp ' + (d.win ? 'win' : 'lose') + '">' + (d.win ? tr('end.win') : tr('end.lose')) + '</h2><p class="sub">' + G.lv.name + '</p>' + (d.why ? '<div class="hbox bad"><b>' + tr('goal.fail.' + d.why) + '</b></div>' : '') +
+    '<div class="tags">' + (d.newBest ? '<div class="tag gold rv">' + tr('md.newBest') + '</div>' : '') + '</div><div class="kv"><span>' + tr('md.score') + '</span><span class="amber">' + d.score + '</span>' +
+    (d.best ? '<span>' + tr('md.best') + '</span><span>' + d.best.score + '</span>' : '') + '<span>' + tr('end.integ') + '</span><span>' + d.ig + '%</span><span>' + tr('end.kills') + '</span><span>' + s.kills + '</span><span>' + tr('end.leaked') + '</span><span>' + s.leaked + '</span><span>' + tr('pz.time') + '</span><span>' + mmss(G.t) + '</span></div>' +
+    threatOutcomesHtml(s) + '<div class="endbtns"><button class="big go" data-a="retry">' + tr('end.retry') + '</button><button class="big" data-a="back">' + tr('back') + '</button></div>');
+  $('[data-a=retry]', o).onclick = () => newGame(1, cfg);
+  $('[data-a=back]', o).onclick = () => cfg.back === 'editor' ? showEditor(cfg.key) : showUserLevels();
+}
+// Provisionales hasta que existan la lista de niveles de jugador y el editor: vuelven a Modos.
+function showUserLevels() { showModes(); }
+function showEditor(key) { showUserLevels(); }
 function showModeBrief(cfg) {
   const lv = buildModeLevel(cfg), p = progress();
   const diffSeg = '<div class="opt"><span>' + tr('br.diff') + '</span><div class="seg">' + ['normal', 'veteran', 'expert'].map(d => '<button class="pbtn' + (SET.diff === d ? ' sel' : '') + '" data-d="' + d + '">' + tr('diff.' + d) + '</button>').join('') + '</div></div>';
@@ -3317,7 +3365,7 @@ function showReport(back) {
 function showPause() {
   if (!G || G.demo || G.over) { showMenu(); return; }
   const was = G.speed; if (was > 0) resumeSpeed = was; setSpeed(0);
-  const o = showOverlay('<h2>' + tr('pz.title') + '</h2><div class="kv"><span>' + tr('pz.level') + '</span><span>' + G.n + ' — ' + G.lv.name + '</span><span>' + tr('pz.time') + '</span><span>' + mmss(G.t) + '</span><span>' + tr('p.integrity') + '</span><span>' + Math.round(integrity()) + '%</span><span>' + tr('pz.credits') + '</span><span>' + Math.floor(G.credits) + '</span></div>' +
+  const o = showOverlay('<h2>' + tr('pz.title') + '</h2><div class="kv"><span>' + tr('pz.level') + '</span><span>' + (G.lv.user ? '' : G.n + ' — ') + G.lv.name + '</span><span>' + tr('pz.time') + '</span><span>' + mmss(G.t) + '</span><span>' + tr('p.integrity') + '</span><span>' + Math.round(integrity()) + '%</span><span>' + tr('pz.credits') + '</span><span>' + Math.floor(G.credits) + '</span></div>' +
     '<div class="mdl"><b>' + tr('br.medals') + '</b>' + medalsFor(G.lv).map(m => { const sv = medalLive(m); return '<div class="mrow ' + sv + '"><span>' + (sv === 'ok' ? '✔ ' : sv === 'fail' ? '✕ ' : '○ ') + tr('medal.' + m.id) + '</span><span class="amber">+' + m.pm + '</span></div>'; }).join('') + '</div>' +
     '<button class="big go" data-a="res">' + tr('pz.resume') + '</button><button class="big" data-a="restart">' + tr('pz.restart') + '</button><button class="big" data-a="set">' + tr('m.set') + '</button><button class="big" data-a="help">' + tr('m.help') + '</button><button class="big" data-a="rep">🐞 ' + tr('rep.title') + '</button><button class="big" data-a="quit">' + tr('pz.quit') + '</button>');
   const back = () => showPause();
@@ -3553,7 +3601,7 @@ function musicLevel() {
 setInterval(() => {
   SND.setMusic(musicLevel());
   if (!G) return;
-  if (!G.over && !G.demo && ++achTick % 4 === 0) checkAch();
+  if (!G.over && !G.demo && G.mode !== 'user' && ++achTick % 4 === 0) checkAch();   // los niveles de jugador no dan logros
   if (!G.over && !G.demo && G.phase === 'ops') autoResupplyTick();
   refreshTop(); refreshDock(); tutTick();
   if (G.sel) { if (G.sel.kind === 'threat' && !G.sel.ref.alive) hidePanel(); else if (G.sel.kind === 'air' && !G.air.includes(G.sel.ref)) hidePanel(); else renderPanel(); }
@@ -3604,6 +3652,6 @@ function init() {
   requestAnimationFrame(t => { last = t; frame(t); });
   const m = /[?&]level=(\d+)/.exec(location.search); if (m) { $('#overlay').classList.add('hidden'); newGame(+m[1]); }
 }
-window.__C2 = { loadWorld, reportCard, showUpgrades, histGet, savePut, HIST, histLevel, showHist, showCamp, showHistBrief, showArchive, endHist, applyEra, startTutorial, TSTEPS, coachNext, coachEnd, Store, showStore, Net, exportSave, importSave, showSaveTools, showBoard, RP, VO, SND, startReplay, endReplay, applyA11y, musicLevel, SPECIALS, dailyConfig, endlessConfig, buildModeLevel, showModes, showModeBrief, endMode, endlessWave, theaterOf, CAMP_N, THEATERS, DIFF, WEATHER, WX, emRange, runEvent, spawnWave, MEDALS, ACH, COS, checkAch, effLife, medalsFor, endLevel, showEnd, showLevels, showAch, showCosmetics, progress, I18N, tr, applyLang, SET, restockAll, autoResupplyTick, pickEntity, pickTargetFor, showPause, showSettings, tutTick, TUT, get G() { return G; }, get MAP() { return MAP; }, newGame, step, setSpeed, startOps, SAM, AIR, THREAT, makeLevel, placeUnit, launchMission, missionStation, firstReady, bestReady, inPoly, onLand, toggleEmit, emitters, isEmitting, airbases, validPlace, resize, view, UI, select, buildDock, refreshDock };
+window.__C2 = { loadWorld, userLevel, startUserLevel, endUser, LVLS, setEventLogOpen, reportCard, showUpgrades, histGet, savePut, HIST, histLevel, showHist, showCamp, showHistBrief, showArchive, endHist, applyEra, startTutorial, TSTEPS, coachNext, coachEnd, Store, showStore, Net, exportSave, importSave, showSaveTools, showBoard, RP, VO, SND, startReplay, endReplay, applyA11y, musicLevel, SPECIALS, dailyConfig, endlessConfig, buildModeLevel, showModes, showModeBrief, endMode, endlessWave, theaterOf, CAMP_N, THEATERS, DIFF, WEATHER, WX, emRange, runEvent, spawnWave, MEDALS, ACH, COS, checkAch, effLife, medalsFor, endLevel, showEnd, showLevels, showAch, showCosmetics, progress, I18N, tr, applyLang, SET, restockAll, autoResupplyTick, pickEntity, pickTargetFor, showPause, showSettings, tutTick, TUT, get G() { return G; }, get MAP() { return MAP; }, newGame, step, setSpeed, startOps, SAM, AIR, THREAT, makeLevel, placeUnit, launchMission, missionStation, firstReady, bestReady, inPoly, onLand, toggleEmit, emitters, isEmitting, airbases, validPlace, resize, view, UI, select, buildDock, refreshDock };
 init();
 })();
