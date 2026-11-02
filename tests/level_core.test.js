@@ -187,3 +187,104 @@ test('theater at frame limits has finite coordinates', () => {
   const lo = L.clampView([-89, -179, 1]);
   assert.equal(lo[2], 3); assert.ok(lo[0] >= -72 && lo[1] - 1.5 >= -180);
 });
+
+// ---- Almacenamiento local de niveles ----
+function memStore(over) {
+  const m = {};
+  return Object.assign({
+    getItem: k => (k in m ? m[k] : null),
+    setItem: (k, v) => { m[k] = String(v); },
+    removeItem: k => { delete m[k]; }
+  }, over || {});
+}
+
+test('store: mine vs recv', () => {
+  const s = L.makeStore(memStore());
+  assert.equal(s.put({ key: 'a', origin: 'mine', level: base(), wonHash: null, best: null }), true);
+  const r = s.importLevel(base({ name: 'Otro' }));
+  assert.equal(r.origin, 'recv');
+  const l = s.list();
+  assert.equal(l.mine.length, 1);
+  assert.equal(l.recv.length, 1);
+  assert.equal(l.mine[0].key, 'a');
+});
+
+test('store: editing locks sharing', () => {
+  const s = L.makeStore(memStore());
+  s.put({ key: 'k', origin: 'mine', level: base(), wonHash: null, best: null });
+  assert.equal(s.canShare(s.get('k')), false);
+  s.markWon('k');
+  assert.equal(s.canShare(s.get('k')), true);
+  const rec = s.get('k');
+  rec.level.waves[0].d += 1;
+  s.put(rec);
+  assert.equal(s.canShare(s.get('k')), false);
+});
+
+test('store: received share as-is', () => {
+  const s = L.makeStore(memStore());
+  const r = s.importLevel(base());
+  assert.equal(s.canShare(s.get(r.key)), true);
+});
+
+test('store: editCopy credits author', () => {
+  const s = L.makeStore(memStore());
+  const r = s.importLevel(base({ author: 'Ana' }));
+  s.markWon(r.key);
+  const c = s.editCopy(r.key, 'Beto');
+  assert.notEqual(c.key, r.key);
+  assert.equal(c.origin, 'mine');
+  assert.equal(c.wonHash, null);
+  assert.equal(c.level.basedOn, 'Ana');
+  assert.equal(c.level.author, 'Beto');
+  assert.equal(s.list().mine.length, 1);
+  assert.equal(s.list().recv.length, 1);
+});
+
+test('store: import dedupes', () => {
+  const s = L.makeStore(memStore());
+  const a = s.importLevel(base());
+  const b = s.importLevel(base());
+  assert.equal(a.key, b.key);
+  assert.equal(s.list().recv.length, 1);
+});
+
+test('store: duplicate, remove, recordBest', () => {
+  const s = L.makeStore(memStore());
+  s.put({ key: 'k', origin: 'mine', level: base(), wonHash: null, best: null });
+  const d = s.duplicate('k');
+  assert.notEqual(d.key, 'k');
+  assert.equal(s.list().mine.length, 2);
+  s.recordBest('k', { win: false, score: 10, t: 50 });
+  s.recordBest('k', { win: true, score: 5, t: 70 });
+  assert.equal(s.get('k').best.win, true);
+  s.recordBest('k', { win: false, score: 999, t: 10 });
+  assert.equal(s.get('k').best.win, true);
+  s.remove('k');
+  assert.equal(s.get('k'), null);
+});
+
+test('store: 100 record cap', () => {
+  const s = L.makeStore(memStore());
+  for (let i = 0; i < 100; i++) assert.equal(s.put({ key: 'k' + i, origin: 'mine', level: base(), best: null }), true);
+  assert.equal(s.put({ key: 'extra', origin: 'mine', level: base(), best: null }), false);
+  assert.equal(s.put({ key: 'k5', origin: 'mine', level: base(), best: null }), true);
+});
+
+test('store survives throwing storage', () => {
+  const s = L.makeStore(memStore({ setItem() { throw new Error('quota'); } }));
+  assert.equal(s.put({ key: 'a', origin: 'mine', level: base() }), false);
+  const t = L.makeStore(memStore({ getItem() { throw new Error('x'); } }));
+  assert.deepEqual(t.list(), { mine: [], recv: [] });
+  const n = L.makeStore(null);
+  assert.deepEqual(n.list(), { mine: [], recv: [] });
+});
+
+test('store: corrupt storage', () => {
+  const st = memStore();
+  st.setItem('c2hell.levels', '{');
+  const s = L.makeStore(st);
+  assert.deepEqual(s.list(), { mine: [], recv: [] });
+  st.setItem('c2hell.levels', '{"v":1,"recs":"x"}');
+  assert.deepEqual(s.list(), { mine: [], recv: [] });
+});

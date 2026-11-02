@@ -281,7 +281,93 @@
     return false;
   }
 
-  const api = { LIMITS, blankLevel, validateLevel, canon, hashLevel, encodeLevel, decodeLevel, clampView, worldTheater, pointSide, isCoast, hasWater };
+  // ---- Almacenamiento local (c2hell.levels) ----
+  const STORE_KEY = 'c2hell.levels', STORE_MAX = 100;
+
+  function makeStore(storage) {
+    if (storage === undefined) storage = typeof localStorage !== 'undefined' ? localStorage : null;
+    let mem = []; // sin almacenamiento: vacío y sin persistir entre instancias
+    const clone = o => JSON.parse(JSON.stringify(o));
+    const newKey = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+    function load() {
+      if (!storage) return mem.slice();
+      try {
+        const raw = storage.getItem(STORE_KEY);
+        if (!raw) return [];
+        const o = JSON.parse(raw);
+        if (!o || o.v !== 1 || !Array.isArray(o.recs)) return [];
+        return o.recs.filter(r => r && typeof r.key === 'string' && r.level && (r.origin === 'mine' || r.origin === 'recv'));
+      } catch (e) { return []; }
+    }
+    function save(recs) {
+      if (!storage) { mem = recs; return true; }
+      try { storage.setItem(STORE_KEY, JSON.stringify({ v: 1, recs })); return true; } catch (e) { return false; }
+    }
+    function put(rec) {
+      if (!rec || typeof rec.key !== 'string') return false;
+      const recs = load(), i = recs.findIndex(r => r.key === rec.key);
+      if (i < 0 && recs.length >= STORE_MAX) return false;
+      const r = clone(rec);
+      r.updated = Date.now();
+      if (i < 0) recs.unshift(r); else recs[i] = r;
+      return save(recs);
+    }
+    function get(key) {
+      const r = load().find(x => x.key === key);
+      return r ? clone(r) : null;
+    }
+    function list() {
+      const recs = load().sort((a, b) => (b.updated || 0) - (a.updated || 0));
+      return { mine: recs.filter(r => r.origin === 'mine'), recv: recs.filter(r => r.origin === 'recv') };
+    }
+    function remove(key) { save(load().filter(r => r.key !== key)); }
+    function fresh(origin, level) {
+      return { key: newKey(), origin, level: clone(level), wonHash: null, best: null, updated: Date.now() };
+    }
+    function duplicate(key) {
+      const src = get(key);
+      if (!src) return null;
+      const r = fresh('mine', src.level);
+      return put(r) ? r : null;
+    }
+    function importLevel(level) {
+      const h = hashLevel(level), ex = load().find(r => r.origin === 'recv' && hashLevel(r.level) === h);
+      if (ex) return clone(ex);
+      const r = fresh('recv', level);
+      return put(r) ? r : null;
+    }
+    function editCopy(key, nick) {
+      const src = get(key);
+      if (!src) return null;
+      const r = fresh('mine', src.level);
+      r.level.basedOn = src.level.author || '';
+      r.level.author = nick || '';
+      return put(r) ? r : null;
+    }
+    function markWon(key) {
+      const r = get(key);
+      if (!r) return false;
+      r.wonHash = hashLevel(r.level);
+      return put(r);
+    }
+    function canShare(rec) {
+      return !!rec && (rec.origin === 'recv' || (rec.wonHash != null && rec.wonHash === hashLevel(rec.level)));
+    }
+    function recordBest(key, b) {
+      const r = get(key);
+      if (!r || !b) return false;
+      const o = r.best;
+      if (!o || (b.win && !o.win) || (!!b.win === !!o.win && b.score > o.score)) {
+        r.best = { win: !!b.win, score: b.score, t: b.t };
+        return put(r);
+      }
+      return true;
+    }
+    return { list, get, put, remove, duplicate, importLevel, editCopy, markWon, canShare, recordBest };
+  }
+
+  const api = { LIMITS, blankLevel, validateLevel, canon, hashLevel, encodeLevel, decodeLevel, clampView, worldTheater, pointSide, isCoast, hasWater, makeStore };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.C2_LEVEL = api;
 })();
