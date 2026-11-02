@@ -27,7 +27,8 @@
     "android:aab:store": "npm run sync:store && cd android && ./gradlew bundleRelease",
     "www:store": "node tools/build_www.js --store",
     "apk": "node tools/make_apk.js",
-    "aab": "node tools/make_apk.js --release"
+    "aab": "node tools/make_apk.js --release",
+    "world": "node tools/make_world_map.js"
   },
   "dependencies": {
     "@capacitor/android": "^8.5.3",
@@ -43,6 +44,8 @@
     "@eslint/js": "^10.0.1",
     "eslint": "^10.12.0",
     "globals": "^17.13.0",
-    "playwright": "^1.48.0"
+    "playwright": "^1.48.0",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
   }
 }

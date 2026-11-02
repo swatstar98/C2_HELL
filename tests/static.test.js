@@ -181,3 +181,15 @@ test('signing: lee keystore.properties/entorno y falla con mensajes claros', () 
   assert.ok(/keystore\.properties/.test(rd('.gitignore')), 'keystore.properties fuera de git');
   fs.rmSync(tmp, { recursive: true, force: true });
 });
+
+test('maps_world.js: whole world, valid and within size budget', () => {
+  const src = rd('maps_world.js'); const w = {}; new vm.Script(src).runInNewContext({ window: w });
+  const W = w.C2_WORLD; assert.equal(W.v, 1); assert.ok(W.c.length >= 230);
+  assert.ok(Buffer.byteLength(src) <= 800 * 1024, 'maps_world.js > 800 KB');
+  const ids = new Set(W.c.map(c => c.id)); assert.equal(ids.size, W.c.length, 'duplicate country ids');
+  for (const c of W.c) { assert.match(c.id, /^(\d{3}|x-[a-z0-9-]+)$/); for (const r of c.r) for (const p of r) assert.ok(Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90); }
+  assert.ok(!/"n"\s*:|name/i.test(src.slice(0, 2000)), 'country names must not ship');
+});
+test('maps_world.js is lazy: not in index.html, but precached and built', () => {
+  assert.ok(!/maps_world\.js/.test(rd('index.html'))); assert.ok(/maps_world\.js/.test(rd('sw.js'))); assert.ok(/maps_world\.js/.test(rd('tools/build_www.js')));
+});
