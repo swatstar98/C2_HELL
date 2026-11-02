@@ -280,6 +280,16 @@ test('store survives throwing storage', () => {
   assert.deepEqual(n.list(), { mine: [], recv: [] });
 });
 
+test('store: default localStorage getter throwing', () => {
+  Object.defineProperty(globalThis, 'localStorage', { get() { throw new Error('SecurityError'); }, configurable: true });
+  try {
+    let s;
+    assert.doesNotThrow(() => { s = L.makeStore(); });
+    assert.deepEqual(s.list(), { mine: [], recv: [] });
+    assert.equal(typeof s.put({ key: 'a', origin: 'mine', level: base() }), 'boolean');
+  } finally { delete globalThis.localStorage; }
+});
+
 test('store: corrupt storage', () => {
   const st = memStore();
   st.setItem('c2hell.levels', '{');

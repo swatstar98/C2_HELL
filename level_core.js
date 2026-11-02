@@ -285,7 +285,9 @@
   const STORE_KEY = 'c2hell.levels', STORE_MAX = 100;
 
   function makeStore(storage) {
-    if (storage === undefined) storage = typeof localStorage !== 'undefined' ? localStorage : null;
+    if (storage === undefined) {
+      try { storage = typeof localStorage !== 'undefined' ? localStorage : null; } catch (e) { storage = null; }
+    }
     let mem = []; // sin almacenamiento: vacío y sin persistir entre instancias
     const clone = o => JSON.parse(JSON.stringify(o));
     const newKey = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
