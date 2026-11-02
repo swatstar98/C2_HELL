@@ -754,3 +754,10 @@ html[data-info-density="focused"] #event-drawer #log>div:not(.bad):not(.warn){di
 #ue-hint{min-height:1.2em;color:var(--amber)}
 .ue-ed .big[disabled]{opacity:.4}
 .ue-q{overflow-wrap:anywhere}
+.ue-map{position:relative;margin:6px 0 4px;border:1px solid var(--line);background:#04070a}
+#ue-cv{display:block;width:100%;height:300px;touch-action:none;cursor:grab}
+.ue-map-msg{position:absolute;inset:0;margin:0;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;text-align:center;padding:12px}
+.ue-map-msg .pbtn{width:auto;margin:0}
+.ue-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font:600 12px var(--mono);letter-spacing:.06em;color:var(--dim)}
+.ue-legend span{display:inline-flex;align-items:center;gap:6px}.ue-legend i{display:inline-block;width:14px;height:10px;border:1.5px solid}
+.ue-help{margin:6px 0 2px;font-size:13px}

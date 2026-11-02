@@ -175,6 +175,28 @@ test('pointSide picks the smallest country (enclave)', () => {
   assert.equal(L.pointSide(T, 41, -5), 'f');
 });
 
+test('countryAt: world or theater, smallest country wins, null on water', () => {
+  assert.equal(L.countryAt(WORLD, 41, -5), '001');
+  assert.equal(L.countryAt(WORLD, 39.5, -4.5), '005');   // enclave tocable
+  assert.equal(L.countryAt(WORLD, 41, 5), null);
+  assert.equal(L.countryAt(L.worldTheater(lvl(), WORLD, 1500), 39.5, -4.5), '005');
+});
+
+test('countryAt / pointSide across the antimeridian', () => {
+  const W = { v: 1, c: [{ id: '006', b: [-180, 60, 180, 65], r: [[[175, 60], [-175, 60], [-175, 65], [175, 65]]] }] };
+  assert.equal(L.countryAt(W, 62, 178), '006');
+  assert.equal(L.countryAt(W, 62, -178), '006');
+  assert.equal(L.countryAt(W, 62, 0), null, 'el anillo no cruza todo el mapa');
+  const T = L.worldTheater(Object.assign(L.blankLevel(), { view: [62, 170, 10], sides: { '006': 'h' } }), W, 1500);
+  assert.equal(L.pointSide(T, 62, 178), 'h'); assert.equal(L.pointSide(T, 62, 100), null);
+});
+
+test('sidesInFrame counts only countries inside the frame', () => {
+  assert.deepEqual(L.sidesInFrame(lvl({ sides: { '001': 'f', '003': 'h', '004': 'h' } }), WORLD, 1500), { f: 1, h: 0 });
+  assert.deepEqual(L.sidesInFrame(lvl({ sides: { '001': 'f', '002': 'h', '005': 'h' } }), WORLD, 1500), { f: 1, h: 2 });
+  assert.deepEqual(L.frameBox([40, -3, 6], 1500).map(x => Math.round(x * 100) / 100), [-6, 36.55, 0, 43.45]);
+});
+
 test('theater at frame limits has finite coordinates', () => {
   const v = L.clampView([89, 179, 20]);
   assert.equal(v[2], 14);

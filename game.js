@@ -2047,6 +2047,8 @@ function drawPlaceLabels(c, places, project, fontSize, radius) {
   }
   c.restore();
 }
+// Relleno y borde de la tierra por bando (propio/hostil/neutral); el editor de niveles usa los mismos.
+const LAND_SIDE = { f: ['#142630', 'rgba(62,166,255,.65)'], h: ['#271a1d', 'rgba(255,90,90,.5)'], n: ['#161e24', 'rgba(140,160,175,.3)'] };
 function renderBG() {
   bg.width = cv.width; bg.height = cv.height;
   const c = bg.getContext('2d');
@@ -2063,7 +2065,7 @@ function renderBG() {
     const latLo = T.latC - WH / 2 / T.ky, latHi = T.latC + WH / 2 / T.ky;
     for (let la = Math.ceil(latLo / 2) * 2; la <= latHi; la += 2) { const y = MAP.proj(la, 0)[1]; c.beginPath(); c.moveTo(0, y); c.lineTo(WW, y); c.stroke(); c.fillText(Math.abs(la) + '°' + (la < 0 ? 'S' : 'N'), 4 / view.s, y - 3 / view.s); }
     for (let lo = Math.ceil((T.lonC - T.lonSpan / 2) / 2) * 2; lo <= T.lonC + T.lonSpan / 2; lo += 2) { const x = MAP.proj(0, lo)[0]; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, WH); c.stroke(); c.fillText(Math.abs(lo) + '°' + (lo < 0 ? 'W' : 'E'), x + 3 / view.s, 12 / view.s); }
-    const SIDE = SK ? SK.land : { f: ['#142630', 'rgba(62,166,255,.65)'], h: ['#271a1d', 'rgba(255,90,90,.5)'], n: ['#161e24', 'rgba(140,160,175,.3)'] };
+    const SIDE = SK ? SK.land : LAND_SIDE;
     for (const co of MAP.countries) {
       const [fill, stroke] = SIDE[co.s]; c.fillStyle = fill; c.strokeStyle = stroke; c.lineWidth = 1.4 / view.s; c.lineJoin = 'round';
       for (const r of co.rings) { polyPath(c, r); c.fill(); c.stroke(); }
@@ -2824,7 +2826,131 @@ function edSave() {
 }
 // Motivo (clave de texto) por el que no se puede avanzar ni probar; null si se puede. Las tareas siguientes añaden sus requisitos por paso.
 function edBlock() { return String(ED.level.name || '').trim() ? null : 'ue.name.need'; }
-function edStep1(body) { body.innerHTML = '<p class="sub">' + tr('ue.step.soon') + '</p>'; }
+// Requisito propio de cada paso para pulsar Siguiente (no bloquea Probar). Paso 1: al menos un país propio y uno hostil dentro del encuadre.
+function edStepBlock(s) {
+  if (s !== 1) return null;
+  const n = LVL.sidesInFrame(ED.level, window.C2_WORLD, computeH());
+  return n.f && n.h ? null : 'ue.area.needSides';
+}
+/* Paso 1: área. El mundo (equirectangular, con la misma escala vertical que el juego) se mueve bajo un encuadre fijo
+ * del aspecto del mapa de juego (1000 × computeH()). Arrastrar desplaza, rueda/pellizco cambian span (vía clampView);
+ * un toque sobre un país dentro del encuadre rota neutral → propio → hostil → neutral. Nunca se dibujan nombres. */
+let EDM = null;   // { cv, draw } del mapa del paso 1 mientras está en pantalla
+const ED_CYCLE = { f: 'h', h: undefined };
+function edSetView(v) { if (!ED) return null; ED.level.view = LVL.clampView(v); ED.dirty = true; if (EDM) EDM.draw(); return ED.level.view; }
+function edTapLatLon(lat, lon) {
+  if (!ED || !window.C2_WORLD) return null;
+  const f = LVL.frameBox(ED.level.view, computeH());
+  if (lon < f[0] || lon > f[2] || lat < f[1] || lat > f[3]) return null;   // solo dentro del encuadre
+  const id = LVL.countryAt(window.C2_WORLD, lat, lon);
+  if (id === null) return null;
+  const sides = ED.level.sides || (ED.level.sides = {}), nx = id in sides ? ED_CYCLE[sides[id]] : 'f';
+  if (nx) sides[id] = nx; else delete sides[id];
+  ED.dirty = true; if (EDM) EDM.draw();
+  return nx || null;
+}
+function edStep1(body) {
+  const wx = ['clear', 'night', 'fog', 'storm'], sw = s => '<i style="background:' + LAND_SIDE[s][0] + ';border-color:' + LAND_SIDE[s][1] + '"></i>';
+  body.innerHTML = '<div class="ue-map"><canvas id="ue-cv"></canvas><p class="sub ue-map-msg">' + tr('ue.area.loading') + '</p></div>' +
+    '<div class="ue-legend"><span>' + sw('f') + tr('map.own') + '</span><span>' + sw('h') + tr('map.hostile') + '</span><span>' + sw('n') + tr('ue.area.neutral') + '</span></div>' +
+    '<p class="sub ue-help">' + tr('ue.area.help') + '</p>' +
+    '<div class="opt"><span>' + tr('br.weather') + '</span><div class="seg ue-wx">' + wx.map(w => '<button class="pbtn' + (ED.level.wx === w ? ' sel' : '') + '" data-wx="' + w + '">' + tr('wx.' + w) + '</button>').join('') + '</div></div>';
+  $$('[data-wx]', body).forEach(b => b.onclick = () => { ED.level.wx = b.dataset.wx; ED.dirty = true; $$('[data-wx]', body).forEach(q => q.classList.toggle('sel', q === b)); });
+  const cv = $('#ue-cv', body), msg = $('.ue-map-msg', body);
+  EDM = null;
+  const fail = () => {
+    if (!cv.isConnected) return;
+    msg.innerHTML = tr('ue.area.fail') + ' <button class="pbtn" data-a="wretry">' + tr('ue.area.retry') + '</button>';
+    $('[data-a=wretry]', msg).onclick = () => { msg.textContent = tr('ue.area.loading'); loadWorld().then(start, fail); };
+  };
+  const start = W => { if (cv.isConnected && ED) { msg.remove(); ED.level.view = LVL.clampView(ED.level.view); EDM = edMap(cv, W); } };   // vista siempre válida antes de dibujar
+  loadWorld().then(start, fail);
+}
+function edMap(cv, W) {
+  const c = cv.getContext('2d');
+  let cw = 0, ch = 0, fw = 0, fh = 0, raf = 0;
+  const OFFS = [0, -360, 360], LR = new WeakMap();
+  const lonRange = u => { let q = LR.get(u); if (!q) { q = [Infinity, -Infinity]; for (const p of u) { if (p[0] < q[0]) q[0] = p[0]; if (p[0] > q[1]) q[1] = p[0]; } LR.set(u, q); } return q; };
+  const fit = () => {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), H = computeH();
+    cw = cv.clientWidth || 300; ch = Math.round(Math.min(cw * 1.15, Math.max(220, innerHeight * 0.5)));
+    cv.style.height = ch + 'px'; cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+    fh = ch * 0.86; fw = fh * 1000 / H;
+    if (fw > cw * 0.86) { fw = cw * 0.86; fh = fw * H / 1000; }
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+  // Escala del juego: kx px por grado de longitud, ky = kx / cos(latC) por grado de latitud.
+  const scale = v => { const kx = fw / v[2]; return [kx, kx / Math.cos(v[0] * Math.PI / 180)]; };
+  const toLL = (x, y) => { const v = ED.level.view, [kx, ky] = scale(v); return [v[0] - (y - ch / 2) / ky, v[1] + (x - cw / 2) / kx]; };
+  const paint = () => {
+    raf = 0;
+    if (!cv.isConnected || !ED) return;
+    const v = ED.level.view, [kx, ky] = scale(v), sides = ED.level.sides || {};
+    const lo0 = v[1] - cw / 2 / kx, lo1 = v[1] + cw / 2 / kx, la0 = v[0] - ch / 2 / ky, la1 = v[0] + ch / 2 / ky;
+    const g = c.createLinearGradient(0, 0, 0, ch); g.addColorStop(0, '#0b1a27'); g.addColorStop(1, '#09141d');
+    c.fillStyle = g; c.fillRect(0, 0, cw, ch);
+    c.lineJoin = 'round'; c.lineWidth = 1.2;
+    const vis = (a, b) => OFFS.some(k => b + k >= lo0 && a + k <= lo1);
+    for (const co of W.c) {
+      const b = co.b;
+      if (b[3] < la0 || b[1] > la1 || !vis(b[0], b[2])) continue;   // fuera de la ventana visible
+      const st = LAND_SIDE[sides[co.id] || 'n'];
+      c.fillStyle = st[0]; c.strokeStyle = st[1]; c.beginPath();
+      for (const r of co.r) {   // anillos desenrollados: los que cruzan el antimeridiano se dibujan continuos (y con su copia a ±360°), sin barrer el mapa
+        const u = LVL.unwrapRing(r), lr = lonRange(u);
+        for (const k of OFFS) {
+          if (lr[1] + k < lo0 || lr[0] + k > lo1) continue;
+          u.forEach((p, i) => { const x = cw / 2 + (p[0] + k - v[1]) * kx, y = ch / 2 - (p[1] - v[0]) * ky; if (i) c.lineTo(x, y); else c.moveTo(x, y); });
+          c.closePath();
+        }
+      }
+      c.fill(); c.stroke();
+    }
+    // Encuadre fijo: fuera se oscurece, dentro un marco ámbar
+    const fx = (cw - fw) / 2, fy = (ch - fh) / 2;
+    c.fillStyle = 'rgba(2,5,8,.55)';
+    c.fillRect(0, 0, cw, fy); c.fillRect(0, fy + fh, cw, ch - fy - fh); c.fillRect(0, fy, fx, fh); c.fillRect(fx + fw, fy, cw - fx - fw, fh);
+    c.strokeStyle = 'rgba(255,190,80,.9)'; c.lineWidth = 2; c.strokeRect(fx, fy, fw, fh);
+  };
+  const draw = () => { if (!raf) raf = requestAnimationFrame(paint); };
+  const set = v => { ED.level.view = LVL.clampView(v); ED.dirty = true; draw(); };
+  // Punteros: uno arrastra (o toca), dos pellizcan. Cada gesto parte de la vista inicial para que el redondeo de clampView no se acumule.
+  const pts = new Map();
+  let g0 = null;   // { v, x, y, d, moved, multi }
+  const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const mid = () => { const a = [...pts.values()]; return a.length > 1 ? [(a[0][0] + a[1][0]) / 2, (a[0][1] + a[1][1]) / 2, Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1])] : [a[0][0], a[0][1], 0]; };
+  const begin = () => { const m = mid(); g0 = { v: ED.level.view.slice(), x: m[0], y: m[1], d: m[2], moved: g0 ? g0.moved : false, multi: (g0 && g0.multi) || pts.size > 1 }; };
+  cv.onpointerdown = e => { if (e.pointerType === 'mouse' && e.button !== 0) return; pts.set(e.pointerId, pos(e)); try { cv.setPointerCapture(e.pointerId); } catch (er) { /* sin captura */ } if (pts.size === 1) g0 = null; begin(); e.preventDefault(); };
+  cv.onpointermove = e => {
+    if (!pts.has(e.pointerId) || !g0) return;
+    pts.set(e.pointerId, pos(e));
+    const m = mid(), dx = m[0] - g0.x, dy = m[1] - g0.y;
+    if (Math.hypot(dx, dy) > 8 || pts.size > 1) g0.moved = true;
+    if (!g0.moved) return;
+    const span = pts.size > 1 && g0.d > 0 && m[2] > 0 ? g0.v[2] * g0.d / m[2] : g0.v[2];
+    const [kx, ky] = scale([g0.v[0], g0.v[1], span]);
+    set([g0.v[0] + dy / ky, g0.v[1] - dx / kx, span]);
+  };
+  const end = e => {
+    if (!pts.has(e.pointerId)) return;
+    const p = pts.get(e.pointerId); pts.delete(e.pointerId);
+    if (pts.size) { begin(); return; }   // queda un dedo: sigue arrastrando desde ahí
+    const tap = g0 && !g0.moved && !g0.multi && e.type === 'pointerup';
+    g0 = null;
+    if (!tap) return;
+    const fx = (cw - fw) / 2, fy = (ch - fh) / 2;
+    if (p[0] < fx || p[0] > fx + fw || p[1] < fy || p[1] > fy + fh) return;
+    const ll = toLL(p[0], p[1]); edTapLatLon(ll[0], ll[1]);
+  };
+  cv.onpointerup = end; cv.onpointercancel = end;
+  cv.addEventListener('wheel', e => {   // deltaMode 1 = líneas (Firefox): ~40 px por línea
+    e.preventDefault(); const v = ED.level.view, d = e.deltaY * (e.deltaMode === 1 ? 40 : 1);
+    set([v[0], v[1], v[2] * Math.exp(clamp(d, -300, 300) * 0.0015)]);
+  }, { passive: false });
+  fit(); paint();
+  return { cv, draw, fit: () => { fit(); paint(); } };
+}
+addEventListener('resize', () => { if (EDM && EDM.cv.isConnected) EDM.fit(); });
 function edStep2(body) { body.innerHTML = '<p class="sub">' + tr('ue.step.soon') + '</p>'; }
 function edStep3(body) { body.innerHTML = '<p class="sub">' + tr('ue.step.soon') + '</p>'; }
 function edStep4(body) { body.innerHTML = '<p class="sub">' + tr('ue.step.soon') + '</p>'; }
@@ -2855,7 +2981,16 @@ function showEditor(key, step = 1) {
   $('[data-a=brief]', o).onclick = e => { const open = brief.classList.toggle('hidden') === false; e.currentTarget.setAttribute('aria-expanded', String(open)); if (open) brief.focus(); };
   [edStep1, edStep2, edStep3, edStep4][s - 1]($('#ue-body', o));
   $('[data-a=back]', o).onclick = () => s > 1 ? leave(() => showEditor(ED.key, s - 1)) : exit();
-  $('[data-a=next]', o).onclick = () => { if (edBlock()) return refresh(); if (s < ED_STEPS) leave(() => showEditor(ED.key, s + 1)); else exit(); };
+  const next = () => {
+    if (!hint.isConnected) return;   // el editor ya no está en pantalla (p. ej. el mundo tardó en cargar)
+    const why = edStepBlock(s); if (why) { hint.textContent = tr(why); return; }
+    if (s < ED_STEPS) leave(() => showEditor(ED.key, s + 1)); else exit();
+  };
+  $('[data-a=next]', o).onclick = () => {
+    if (edBlock()) return refresh();
+    if (s === 1 && !window.C2_WORLD) loadWorld().then(next, () => { hint.textContent = tr('ue.area.fail'); });   // el requisito del área necesita el mapa mundial
+    else next();
+  };
   $('[data-a=test]', o).onclick = () => {
     if (edBlock()) return refresh();
     if (!LVL.validateLevel(ED.level)) { hint.textContent = tr('ue.test.incomplete'); return; }
@@ -3745,6 +3880,6 @@ function init() {
   requestAnimationFrame(t => { last = t; frame(t); });
   const m = /[?&]level=(\d+)/.exec(location.search); if (m) { $('#overlay').classList.add('hidden'); newGame(+m[1]); }
 }
-window.__C2 = { loadWorld, userLevel, startUserLevel, endUser, LVLS, showUserLevels, showEditor, get ED() { return ED; }, showMenu, setEventLogOpen, reportCard, showUpgrades, histGet, savePut, HIST, histLevel, showHist, showCamp, showHistBrief, showArchive, endHist, applyEra, startTutorial, TSTEPS, coachNext, coachEnd, Store, showStore, Net, exportSave, importSave, showSaveTools, showBoard, RP, VO, SND, startReplay, endReplay, applyA11y, musicLevel, SPECIALS, dailyConfig, endlessConfig, buildModeLevel, showModes, showModeBrief, endMode, endlessWave, theaterOf, CAMP_N, THEATERS, DIFF, WEATHER, WX, emRange, runEvent, spawnWave, MEDALS, ACH, COS, checkAch, effLife, medalsFor, endLevel, showEnd, showLevels, showAch, showCosmetics, progress, I18N, tr, applyLang, SET, restockAll, autoResupplyTick, pickEntity, pickTargetFor, showPause, showSettings, tutTick, TUT, get G() { return G; }, get MAP() { return MAP; }, newGame, step, setSpeed, startOps, SAM, AIR, THREAT, makeLevel, placeUnit, launchMission, missionStation, firstReady, bestReady, inPoly, onLand, toggleEmit, emitters, isEmitting, airbases, validPlace, resize, view, UI, select, buildDock, refreshDock };
+window.__C2 = { loadWorld, userLevel, startUserLevel, endUser, LVLS, showUserLevels, showEditor, get ED() { return ED; }, edTapLatLon, edSetView, showMenu, setEventLogOpen, reportCard, showUpgrades, histGet, savePut, HIST, histLevel, showHist, showCamp, showHistBrief, showArchive, endHist, applyEra, startTutorial, TSTEPS, coachNext, coachEnd, Store, showStore, Net, exportSave, importSave, showSaveTools, showBoard, RP, VO, SND, startReplay, endReplay, applyA11y, musicLevel, SPECIALS, dailyConfig, endlessConfig, buildModeLevel, showModes, showModeBrief, endMode, endlessWave, theaterOf, CAMP_N, THEATERS, DIFF, WEATHER, WX, emRange, runEvent, spawnWave, MEDALS, ACH, COS, checkAch, effLife, medalsFor, endLevel, showEnd, showLevels, showAch, showCosmetics, progress, I18N, tr, applyLang, SET, restockAll, autoResupplyTick, pickEntity, pickTargetFor, showPause, showSettings, tutTick, TUT, get G() { return G; }, get MAP() { return MAP; }, newGame, step, setSpeed, startOps, SAM, AIR, THREAT, makeLevel, placeUnit, launchMission, missionStation, firstReady, bestReady, inPoly, onLand, toggleEmit, emitters, isEmitting, airbases, validPlace, resize, view, UI, select, buildDock, refreshDock };
 init();
 })();

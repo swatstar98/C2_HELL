@@ -242,6 +242,44 @@ test('editor: steps save, Test play goes back to the editor', async () => {
   assert.match(await pg.evaluate(() => document.querySelector('#overlay .ue-step').textContent), /2 \/ 4/, 'vuelve al paso desde el que se probó');
   noErrs(pg); await pg.context().close();
 });
+// ---- editor, paso 1: área ----
+const edArea = async pg => { await pg.evaluate(() => __C2.showEditor()); await pg.waitForFunction(() => window.C2_WORLD && document.querySelector('#overlay #ue-cv')); };
+test('tap cycles side', async () => {
+  const pg = await page('lang=en&nointro'); await edArea(pg);
+  const r = await pg.evaluate(() => { const A = __C2, s = []; for (let i = 0; i < 3; i++) { A.edTapLatLon(40, -3.7); s.push(A.ED.level.sides['724'] || null); } return { s, dirty: A.ED.dirty }; });
+  assert.deepEqual(r, { s: ['f', 'h', null], dirty: true });
+  const box = await pg.locator('#ue-cv').boundingBox();   // un toque real en el centro del encuadre (la vista nueva está centrada en España)
+  await pg.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  assert.equal(await pg.evaluate(() => __C2.ED.level.sides['724']), 'f');
+  const wx = await pg.evaluate(() => [...document.querySelectorAll('#overlay [data-wx]')].map(b => b.dataset.wx));
+  assert.deepEqual(wx, ['clear', 'night', 'fog', 'storm']);
+  await pg.click('#overlay [data-wx=fog]');
+  assert.equal(await pg.evaluate(() => __C2.ED.level.wx), 'fog');
+  noErrs(pg); await pg.context().close();
+});
+test('frame clamps', async () => {
+  const pg = await page('lang=en&nointro'); await edArea(pg);
+  const r = await pg.evaluate(() => { __C2.edSetView([85, 179, 30]); return { got: __C2.ED.level.view, want: window.C2_LEVEL.clampView([85, 179, 30]) }; });
+  assert.deepEqual(r.got, r.want);
+  const before = await pg.evaluate(() => __C2.ED.level.view.slice());
+  const box = await pg.locator('#ue-cv').boundingBox();
+  await pg.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await pg.mouse.wheel(0, -400);
+  const after = await pg.evaluate(() => __C2.ED.level.view);
+  assert.ok(after[2] < before[2], 'la rueda acerca: ' + before + ' → ' + after);
+  noErrs(pg); await pg.context().close();
+});
+test('next needs both sides', async () => {
+  const pg = await page('lang=en&nointro'); await edArea(pg);
+  await pg.evaluate(() => __C2.edTapLatLon(40, -3.7));
+  await pg.click('#overlay [data-a=next]');
+  const r = await pg.evaluate(() => ({ step: document.querySelector('#overlay .ue-step').textContent, hint: document.getElementById('ue-hint').textContent, need: __C2.tr('ue.area.needSides') }));
+  assert.match(r.step, /1 \/ 4/); assert.equal(r.hint, r.need);
+  assert.equal(await pg.evaluate(() => __C2.edTapLatLon(32, -6)), null, 'fuera del encuadre no se toca');
+  await pg.evaluate(() => { __C2.edSetView([37, -4, 10]); __C2.edTapLatLon(34, -5); __C2.edTapLatLon(34, -5); });   // Marruecos → hostil
+  await pg.click('#overlay [data-a=next]');
+  assert.match(await pg.evaluate(() => document.querySelector('#overlay .ue-step').textContent), /2 \/ 4/);
+  noErrs(pg); await pg.context().close();
+});
 for (const mode of ['daily', 'endless']) test('simulación · modo ' + mode, async () => {
   const pg = await page('lang=en&unlock&nointro'); const r = await play(pg, { mode, defend: true, max: 6000 }); assert.deepEqual(r.bad, []); noErrs(pg); await pg.context().close();
 });

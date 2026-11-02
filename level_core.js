@@ -223,6 +223,30 @@
     return c;
   }
 
+  // Anillo con las longitudes desenrolladas (sin saltos de más de 180°: cruza el antimeridiano de forma continua),
+  // o el propio anillo si no cruza. Se cachea por anillo.
+  const UNW = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  function unwrapRing(r) {
+    let u = UNW && UNW.get(r);
+    if (u) return u;
+    u = r;
+    for (let i = 1; i < r.length; i++) if (Math.abs(r[i][0] - r[i - 1][0]) > 180) { u = null; break; }
+    if (!u) {
+      u = []; let off = 0, pl = null;
+      for (const q of r) {
+        if (pl !== null) { const d = q[0] + off - pl; if (d > 180) off -= 360; else if (d < -180) off += 360; }
+        pl = q[0] + off; u.push([pl, q[1]]);
+      }
+    }
+    if (UNW) UNW.set(r, u);
+    return u;
+  }
+  // inPoly que respeta el antimeridiano: un anillo desenrollado se prueba también con lon ± 360.
+  function ringHas(r, lon, lat) {
+    const u = unwrapRing(r);
+    return inPoly(u, lon, lat) || (u !== r && (inPoly(u, lon + 360, lat) || inPoly(u, lon - 360, lat)));
+  }
+
   // Objeto que acepta loadTheater() del juego. `H` (alto del mapa) solo sirve para decidir qué países
   // se recortan; la proyección del juego no depende de él. Si falta se usa REF_H.
   // Cada país lleva además `b` (bbox) y `ar` (área) para pointSide; el juego los ignora.
@@ -239,7 +263,7 @@
       const b = c.b;
       if (!b || b[2] < f[0] || b[0] > f[2] || b[3] < f[1] || b[1] > f[3]) continue;
       let ar = 0;
-      for (const r of c.r) ar += ringArea(r);
+      for (const r of c.r) ar += ringArea(unwrapRing(r));
       countries.push({ n: c.id, es: '', s: sides[c.id] || 'n', r: c.r, b, ar });
     }
     return {
@@ -255,9 +279,53 @@
     for (const c of T.countries) {
       if (c.b && (lon < c.b[0] || lon > c.b[2] || lat < c.b[1] || lat > c.b[3])) continue;
       if (best && c.ar >= best.ar) continue;
-      for (const r of c.r) if (inPoly(r, lon, lat)) { best = c; break; }
+      for (const r of c.r) if (ringHas(r, lon, lat)) { best = c; break; }
     }
     return best ? best.s : null;
+  }
+
+  // Id del país más pequeño que contiene el punto (mismo criterio que pointSide: los enclaves se pueden tocar), o null si es agua.
+  // Acepta el mundo ({c:[{id,b,r}]}) o un teatro de worldTheater ({countries:[{n,b,r,ar}]}).
+  const AREA = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  const areaOf = c => {
+    if (typeof c.ar === 'number') return c.ar;
+    let a = AREA && AREA.get(c);
+    if (a === undefined) { a = 0; for (const r of c.r) a += ringArea(unwrapRing(r)); if (AREA) AREA.set(c, a); }
+    return a;
+  };
+  function countryAt(src, lat, lon) {
+    let best = null, bestA = 0;
+    for (const c of (src && (src.c || src.countries)) || []) {
+      if (c.b && (lon < c.b[0] || lon > c.b[2] || lat < c.b[1] || lat > c.b[3])) continue;
+      const a = areaOf(c);
+      if (best && a >= bestA) continue;
+      for (const r of c.r) if (ringHas(r, lon, lat)) { best = c; bestA = a; break; }
+    }
+    return best ? (best.id !== undefined ? best.id : best.n) : null;
+  }
+
+  // Encuadre exacto de la vista (ya acotada) como [minLon, minLat, maxLon, maxLat] para un mapa de alto H.
+  function frameBox(view, H) {
+    const v = clampView(view), hh = num(H, REF_H) > 0 ? num(H, REF_H) : REF_H, hl = halfLat(v[0], v[2], hh);
+    return [v[1] - v[2] / 2, v[0] - hl, v[1] + v[2] / 2, v[0] + hl];
+  }
+
+  // Cuántos países propios ('f') y hostiles ('h') asoman dentro del encuadre: algún vértice dentro,
+  // o el país cubre algún punto de una rejilla 9×9 (un país mayor que el encuadre no tiene vértices dentro).
+  function sidesInFrame(level, world, H) {
+    const f = frameBox(level.view, H), sides = level.sides || {}, out = { f: 0, h: 0 }, ids = new Set();
+    const byId = {};
+    for (const c of (world && world.c) || []) byId[c.id] = c;
+    for (const id in sides) {
+      const c = byId[id], s = sides[id];
+      if (!c || (s !== 'f' && s !== 'h') || !c.b || c.b[2] < f[0] || c.b[0] > f[2] || c.b[3] < f[1] || c.b[1] > f[3]) continue;
+      if (c.r.some(r => r.some(p => p[0] >= f[0] && p[0] <= f[2] && p[1] >= f[1] && p[1] <= f[3]))) { out[s]++; ids.add(id); }
+    }
+    for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) {
+      const id = countryAt(world, f[1] + (f[3] - f[1]) * (i + 0.5) / 9, f[0] + (f[2] - f[0]) * (j + 0.5) / 9);
+      if (id !== null && !ids.has(id) && (sides[id] === 'f' || sides[id] === 'h')) { out[sides[id]]++; ids.add(id); }
+    }
+    return out;
   }
 
   // Tierra con al menos una de 8 sondas a 0,15° en agua.
@@ -369,7 +437,7 @@
     return { list, get, put, remove, duplicate, importLevel, editCopy, markWon, canShare, recordBest };
   }
 
-  const api = { LIMITS, blankLevel, validateLevel, canon, hashLevel, encodeLevel, decodeLevel, clampView, worldTheater, pointSide, isCoast, hasWater, makeStore };
+  const api = { LIMITS, blankLevel, validateLevel, canon, hashLevel, encodeLevel, decodeLevel, clampView, worldTheater, pointSide, countryAt, frameBox, sidesInFrame, unwrapRing, isCoast, hasWater, makeStore };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.C2_LEVEL = api;
 })();
