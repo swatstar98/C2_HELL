@@ -738,3 +738,19 @@ html[data-info-density="focused"] #event-drawer #log>div:not(.bad):not(.warn){di
   .restock-label{display:none}
   #restock-cost{min-height:10px;font:600 9px/1 var(--mono);letter-spacing:0}
 }
+/* ---- Editor de niveles de jugador: lista y armazón ---- */
+.ue-tabs{justify-content:flex-start;margin:4px 0 2px}.ue-tabs .pbtn{flex:1;text-align:center}
+.ue-2{display:grid;grid-template-columns:1fr 1fr;gap:6px}.ue-2 .big{text-align:center;font-size:14.5px;padding:8px 6px;margin:6px 0}
+.ue-row{border:1px solid var(--line);background:var(--panel);padding:9px 10px;margin:8px 0}
+.ue-info b{display:block;font:700 15.5px var(--mono);letter-spacing:.04em;overflow-wrap:anywhere}
+.ue-info small{display:block;color:#b6cddb;font:13.5px/1.3 system-ui,sans-serif;margin-top:2px;overflow-wrap:anywhere}
+.ue-info small.ue-lock{color:var(--dim)}
+.ue-acts{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:6px}.ue-acts .pbtn{margin:0;padding:6px 2px;text-align:center;font-size:12.5px;min-width:0}
+.big.ue-danger{border-color:var(--red);color:var(--red)}
+.ue-head{display:flex;gap:6px;align-items:flex-end}.ue-head .pbtn{width:auto;flex:0 0 auto;margin:0;text-align:center}
+.ue-name{flex:1;min-width:0;display:block}.ue-name span{display:block;font:600 12px var(--mono);letter-spacing:.08em;color:var(--dim);margin-bottom:3px}
+#ue-name{width:100%;background:#0a1219;color:var(--text);border:1px solid var(--line);padding:8px;font:14.5px var(--mono);user-select:text;-webkit-user-select:text}
+.ue-step{margin:10px 0 4px;font:600 13px var(--mono);letter-spacing:.08em;color:var(--amber)}
+#ue-hint{min-height:1.2em;color:var(--amber)}
+.ue-ed .big[disabled]{opacity:.4}
+.ue-q{overflow-wrap:anywhere}

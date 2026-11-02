@@ -326,6 +326,7 @@ function newGame(n, cfg) {
   G.tut = null; G.tutT = 0; goalInit();
   if (cfg && cfg.mode === 'tut') coachStart();
   log(lv.user ? tr('ue.play', { name: lv.user.name }) : tr('log.level', { n, name: lv.name.toUpperCase(), th: tr('th.' + MAP.T.id + '.name').toUpperCase() }));
+  if (lv.user && cfg.level.brief) setHint('<b>' + tr('ue.brief') + '</b> ' + esc(cfg.level.brief), 'plan');   // briefing del autor: texto ajeno, escapado
   if (G.hist) histIntro();
 }
 const CALL_OFF = { f16: 0, f15e: 6, ah64: 12, mq9: 18, e2: 20 };
@@ -2766,11 +2767,103 @@ function showUserEnd(d) {
     (d.best ? '<span>' + tr('md.best') + '</span><span>' + d.best.score + '</span>' : '') + '<span>' + tr('end.integ') + '</span><span>' + d.ig + '%</span><span>' + tr('end.kills') + '</span><span>' + s.kills + '</span><span>' + tr('end.leaked') + '</span><span>' + s.leaked + '</span><span>' + tr('pz.time') + '</span><span>' + mmss(G.t) + '</span></div>' +
     threatOutcomesHtml(s) + '<div class="endbtns"><button class="big go" data-a="retry">' + tr('end.retry') + '</button><button class="big" data-a="back">' + tr('back') + '</button></div>');
   $('[data-a=retry]', o).onclick = () => newGame(1, cfg);
-  $('[data-a=back]', o).onclick = () => cfg.back === 'editor' ? showEditor(cfg.key) : showUserLevels();
+  $('[data-a=back]', o).onclick = () => ueBack(cfg);
 }
-// Provisionales hasta que existan la lista de niveles de jugador y el editor: vuelven a Modos.
-function showUserLevels() { showModes(); }
-function showEditor(key) { showUserLevels(); }
+/* ============================ EDITOR: lista de niveles de jugador y armazón del editor ============================
+ * Todo texto de un nivel (name, brief, author, basedOn) es ajeno: va siempre por esc() o textContent. */
+const ueKey = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const ueWaves = L => (Array.isArray(L.waves) ? L.waves.length : 0);
+function ueBack(cfg) { return cfg && cfg.back === 'editor' && cfg.key ? showEditor(cfg.key, ED && ED.key === cfg.key ? ED.step : 1) : showUserLevels(); }   // vuelve al paso desde el que se probó
+function showUserLevels(tab = 'mine', msg) {
+  if (tab !== 'recv') tab = 'mine';
+  const recs = LVLS.list()[tab];
+  const row = r => {
+    const L = r.level, b = r.best, share = LVLS.canShare(r), playable = !!LVL.validateLevel(L);
+    const meta = tr('ue.row.meta', { a: esc(L.author || '—'), n: ueWaves(L) }) + ' · ' + (b ? tr('ue.row.best', { s: b.score }) + (b.win ? ' ✔' : '') : tr('ue.row.nobest'));
+    const btn = (r2, label, dis) => '<button class="pbtn" data-r="' + r2 + '"' + (dis ? ' disabled' : '') + '>' + label + '</button>';
+    return '<div class="ue-row" data-key="' + esc(r.key) + '"><div class="ue-info"><b></b><small>' + meta + '</small>' + (L.basedOn ? '<small>' + tr('ue.row.based', { a: esc(L.basedOn) }) + '</small>' : '') +
+      (share ? '' : '<small class="ue-lock">' + tr('ue.share.locked') + '</small>') + (playable ? '' : '<small class="ue-lock">' + tr('ue.play.incomplete') + '</small>') + '</div>' +
+      '<div class="ue-acts">' + btn('play', tr('ue.play.btn'), !playable) + btn('edit', tr('ue.edit')) + btn('dup', tr('ue.dup')) + btn('share', tr('ue.share'), !share) + btn('del', tr('ue.del')) + '</div></div>';
+  };
+  const o = showOverlay('<h2>' + tr('ue.title') + '</h2><div class="seg ue-tabs">' + ['mine', 'recv'].map(t => '<button class="pbtn' + (t === tab ? ' sel' : '') + '" data-tab="' + t + '">' + tr('ue.tab.' + t) + '</button>').join('') + '</div>' +
+    '<div class="ue-2"><button class="big go" data-a="new">' + tr('ue.new') + '</button><button class="big" data-a="imp">' + tr('ue.import') + '</button></div>' +
+    '<p class="sub" id="ue-msg"></p><div class="ue-list">' + (recs.length ? recs.map(row).join('') : '<p class="sub">' + tr(tab === 'mine' ? 'ue.empty.mine' : 'ue.empty.recv') + '</p>') + '</div>' +
+    '<button class="big" data-a="back">' + tr('back.menu') + '</button>');
+  if (msg) $('#ue-msg', o).textContent = msg;
+  const fail = () => { $('#ue-msg', o).textContent = tr('ue.err.store'); };
+  $$('.ue-row', o).forEach((el, i) => {
+    const r = recs[i], k = r.key; $('b', el).textContent = r.level.name || '—';
+    $('[data-r=play]', el).onclick = () => { const L = LVL.validateLevel(r.level); if (L) startUserLevel(L, { key: k, back: 'list' }); };
+    $('[data-r=edit]', el).onclick = () => { if (r.origin === 'mine') return showEditor(k); const c = LVLS.editCopy(k, SET.nick || ''); if (c) showEditor(c.key); else fail(); };
+    $('[data-r=dup]', el).onclick = () => { if (LVLS.duplicate(k)) showUserLevels('mine'); else fail(); };
+    $('[data-r=share]', el).onclick = () => { if (LVLS.canShare(LVLS.get(k))) showShareLevel(k); };
+    $('[data-r=del]', el).onclick = () => {
+      const c = showOverlay('<h2>' + tr('ue.del.title') + '</h2><p class="ue-q"></p><div class="ue-2"><button class="big" data-a="no">' + tr('ue.cancel') + '</button><button class="big ue-danger" data-a="yes">' + tr('ue.del') + '</button></div>');
+      $('.ue-q', c).textContent = tr('ue.del.q', { name: r.level.name || '—' });   // textContent: el nombre es ajeno
+      $('[data-a=no]', c).onclick = () => showUserLevels(tab);
+      $('[data-a=yes]', c).onclick = () => { LVLS.remove(k); if (ED && ED.key === k) ED = null; showUserLevels(tab); };
+    };
+  });
+  $$('[data-tab]', o).forEach(b => b.onclick = () => showUserLevels(b.dataset.tab));
+  $('[data-a=new]', o).onclick = () => showEditor();
+  $('[data-a=imp]', o).onclick = () => showImportLevel();
+  $('[data-a=back]', o).onclick = showMenu;
+}
+function showShareLevel(key) { /* provisional: la Tarea 11 lo sustituye por el código para compartir + QR */ }
+function showImportLevel() { /* provisional: la Tarea 11 lo sustituye por el cuadro para pegar un código */ }
+// Editor: copia de trabajo en ED; cada paso se pinta con su propia función edStepN(body) (las Tareas 7–10 las sustituyen).
+let ED = null;
+const ED_STEPS = 4;
+function edSave() {
+  if (!ED) return true;
+  const rec = LVLS.get(ED.key);
+  if (rec && !ED.dirty) return true;
+  const ok = LVLS.put(rec ? Object.assign(rec, { level: ED.level }) : { key: ED.key, origin: 'mine', level: ED.level, wonHash: null, best: null });
+  if (ok) ED.dirty = false;
+  return ok;
+}
+// Motivo (clave de texto) por el que no se puede avanzar ni probar; null si se puede. Las tareas siguientes añaden sus requisitos por paso.
+function edBlock() { return String(ED.level.name || '').trim() ? null : 'ue.name.need'; }
+function edStep1(body) { body.innerHTML = '<p class="sub">' + tr('ue.step.soon') + '</p>'; }
+function edStep2(body) { body.innerHTML = '<p class="sub">' + tr('ue.step.soon') + '</p>'; }
+function edStep3(body) { body.innerHTML = '<p class="sub">' + tr('ue.step.soon') + '</p>'; }
+function edStep4(body) { body.innerHTML = '<p class="sub">' + tr('ue.step.soon') + '</p>'; }
+function showEditor(key, step = 1) {
+  if (!ED || !key || ED.key !== key) {
+    const rec = key ? LVLS.get(key) : null;
+    if (rec && rec.origin === 'mine') ED = { key, level: rec.level, step: 1, dirty: false };
+    else {
+      const L = LVL.blankLevel(); L.name = tr('ue.new.name').slice(0, LVL.LIMITS.name); L.author = String(SET.nick || '').slice(0, LVL.LIMITS.author);
+      ED = { key: ueKey(), level: L, step: 1, dirty: true };
+    }
+  }
+  ED.step = clamp(Math.round(+step) || 1, 1, ED_STEPS);
+  const s = ED.step;
+  const o = showOverlay('<h2>' + tr('ue.ed.title') + '</h2><div class="ue-head"><label class="ue-name"><span>' + tr('ue.name') + '</span><input id="ue-name" type="text" maxlength="' + LVL.LIMITS.name + '" autocomplete="off" spellcheck="false"></label>' +
+    '<button class="pbtn" data-a="brief" aria-expanded="false">' + tr('ue.brief') + '</button></div>' +
+    '<textarea id="ue-brief" class="hidden" rows="3" maxlength="' + LVL.LIMITS.brief + '" placeholder="' + tr('ue.brief.ph') + '"></textarea>' +
+    '<div class="ue-step"><b>' + s + ' / ' + ED_STEPS + '</b> · ' + tr('ue.step.' + s) + '</div><div id="ue-body"></div><p class="sub" id="ue-hint"></p>' +
+    '<div class="row3"><button class="big" data-a="back">' + tr('back') + '</button><button class="big" data-a="test">' + tr('ue.test') + '</button><button class="big go" data-a="next">' + tr(s < ED_STEPS ? 'ue.next' : 'ue.done') + '</button></div>');
+  o.firstChild.classList.add('ue-ed');
+  const name = $('#ue-name', o), brief = $('#ue-brief', o), hint = $('#ue-hint', o);
+  name.value = ED.level.name || ''; brief.value = ED.level.brief || '';
+  const refresh = () => { const why = edBlock(); $('[data-a=next]', o).disabled = !!why; $('[data-a=test]', o).disabled = !!why; hint.textContent = why ? tr(why) : ''; };
+  const leave = then => { if (!edSave()) { hint.textContent = tr('ue.err.store'); return; } then(); };   // entre pasos: si no se guarda, se queda aquí y avisa
+  const exit = () => showUserLevels('mine', edSave() ? '' : tr('ue.err.store'));   // salir nunca queda bloqueado por el almacenamiento
+  name.oninput = () => { ED.level.name = name.value.slice(0, LVL.LIMITS.name); ED.dirty = true; refresh(); };
+  brief.oninput = () => { ED.level.brief = brief.value.slice(0, LVL.LIMITS.brief); ED.dirty = true; };
+  $('[data-a=brief]', o).onclick = e => { const open = brief.classList.toggle('hidden') === false; e.currentTarget.setAttribute('aria-expanded', String(open)); if (open) brief.focus(); };
+  [edStep1, edStep2, edStep3, edStep4][s - 1]($('#ue-body', o));
+  $('[data-a=back]', o).onclick = () => s > 1 ? leave(() => showEditor(ED.key, s - 1)) : exit();
+  $('[data-a=next]', o).onclick = () => { if (edBlock()) return refresh(); if (s < ED_STEPS) leave(() => showEditor(ED.key, s + 1)); else exit(); };
+  $('[data-a=test]', o).onclick = () => {
+    if (edBlock()) return refresh();
+    if (!LVL.validateLevel(ED.level)) { hint.textContent = tr('ue.test.incomplete'); return; }
+    edSave();   // sin almacenamiento se juega igual desde memoria
+    startUserLevel(JSON.parse(JSON.stringify(ED.level)), { key: ED.key, back: 'editor' });   // copia: la partida no comparte objeto con el editor
+  };
+  refresh();
+}
 function showModeBrief(cfg) {
   const lv = buildModeLevel(cfg), p = progress();
   const diffSeg = '<div class="opt"><span>' + tr('br.diff') + '</span><div class="seg">' + ['normal', 'veteran', 'expert'].map(d => '<button class="pbtn' + (SET.diff === d ? ' sel' : '') + '" data-d="' + d + '">' + tr('diff.' + d) + '</button>').join('') + '</div></div>';
@@ -3130,11 +3223,11 @@ function showMenu() {
     '<nav class="mnav"><div class="menu-primary">' + (hasRes ? tile('resume', tr('m.resume'), 'res') : '') +
     tile('campaigns', tr('m.campaigns'), 'hero go', tr('m.campaigns.sub')) +
     '</div>' +
-    '<div class="menu-utility">' + tile('modes', tr('m.modes'), 'utility', tr('m.modes.sub')) + tile('ach', tr('m.ach', { a: Object.keys(progress().ach).length, b: ACH.length }), 'utility', tr('m.ach.sub')) + '</div>' +
+    '<div class="menu-utility">' + tile('modes', tr('m.modes'), 'utility', tr('m.modes.sub')) + tile('ach', tr('m.ach', { a: Object.keys(progress().ach).length, b: ACH.length }), 'utility', tr('m.ach.sub')) + tile('editor', tr('m.editor'), 'utility', tr('m.editor.sub')) + '</div>' +
     '<div class="mbar">' + tile('help', tr('m.help'), 'sm') + tile('set', tr('m.set'), 'sm') + (hasStore ? tile('store', '🔓 ' + tr('st.title'), 'sm store') : '') + '</div></nav>');
   o.firstChild.classList.add('menu'); menuRadar(o);
   if ($('[data-a=store]', o)) $('[data-a=store]', o).onclick = () => showStore(showMenu);
-  $('[data-a=campaigns]', o).onclick = showCampaigns; $('[data-a=modes]', o).onclick = showModes; $('[data-a=ach]', o).onclick = () => showAch(showMenu); $('[data-a=help]', o).onclick = () => showHelp(showMenu); $('[data-a=set]', o).onclick = () => showSettings(showMenu);
+  $('[data-a=campaigns]', o).onclick = showCampaigns; $('[data-a=modes]', o).onclick = showModes; $('[data-a=editor]', o).onclick = () => showUserLevels(); $('[data-a=ach]', o).onclick = () => showAch(showMenu); $('[data-a=help]', o).onclick = () => showHelp(showMenu); $('[data-a=set]', o).onclick = () => showSettings(showMenu);
   const r = $('[data-a=resume]', o); if (r) r.onclick = () => o.classList.add('hidden');
 }
 function showCampaigns() {
@@ -3366,7 +3459,7 @@ function showPause() {
   if (!G || G.demo || G.over) { showMenu(); return; }
   const was = G.speed; if (was > 0) resumeSpeed = was; setSpeed(0);
   const o = showOverlay('<h2>' + tr('pz.title') + '</h2><div class="kv"><span>' + tr('pz.level') + '</span><span>' + (G.lv.user ? '' : G.n + ' — ') + G.lv.name + '</span><span>' + tr('pz.time') + '</span><span>' + mmss(G.t) + '</span><span>' + tr('p.integrity') + '</span><span>' + Math.round(integrity()) + '%</span><span>' + tr('pz.credits') + '</span><span>' + Math.floor(G.credits) + '</span></div>' +
-    '<div class="mdl"><b>' + tr('br.medals') + '</b>' + medalsFor(G.lv).map(m => { const sv = medalLive(m); return '<div class="mrow ' + sv + '"><span>' + (sv === 'ok' ? '✔ ' : sv === 'fail' ? '✕ ' : '○ ') + tr('medal.' + m.id) + '</span><span class="amber">+' + m.pm + '</span></div>'; }).join('') + '</div>' +
+    (G.lv.user ? '' : '<div class="mdl"><b>' + tr('br.medals') + '</b>' + medalsFor(G.lv).map(m => { const sv = medalLive(m); return '<div class="mrow ' + sv + '"><span>' + (sv === 'ok' ? '✔ ' : sv === 'fail' ? '✕ ' : '○ ') + tr('medal.' + m.id) + '</span><span class="amber">+' + m.pm + '</span></div>'; }).join('') + '</div>') +   // los niveles de jugador no dan medallas ni PM
     '<button class="big go" data-a="res">' + tr('pz.resume') + '</button><button class="big" data-a="restart">' + tr('pz.restart') + '</button><button class="big" data-a="set">' + tr('m.set') + '</button><button class="big" data-a="help">' + tr('m.help') + '</button><button class="big" data-a="rep">🐞 ' + tr('rep.title') + '</button><button class="big" data-a="quit">' + tr('pz.quit') + '</button>');
   const back = () => showPause();
   $('[data-a=res]', o).onclick = () => { o.classList.add('hidden'); if (was > 0) setSpeed(resumeSpeed); };
@@ -3374,7 +3467,7 @@ function showPause() {
   $('[data-a=help]', o).onclick = () => showHelp(() => showPauseKeep(was));
   $('[data-a=rep]', o).onclick = () => showReport(() => showPauseKeep(was));
   confirmBtn($('[data-a=restart]', o), () => newGame(G.n, G.cfg));
-  confirmBtn($('[data-a=quit]', o), () => { G.demo = false; if (G.hist) showCamp(G.hist.camp); else showLevels(); });
+  confirmBtn($('[data-a=quit]', o), () => { G.demo = false; if (G.hist) showCamp(G.hist.camp); else if (G.lv.user) ueBack(G.cfg); else showLevels(); });
 }
 let resumeSpeed = 1;
 function showPauseKeep(was) { if (was > 0) resumeSpeed = was; G.speed = was; showPause(); }
@@ -3652,6 +3745,6 @@ function init() {
   requestAnimationFrame(t => { last = t; frame(t); });
   const m = /[?&]level=(\d+)/.exec(location.search); if (m) { $('#overlay').classList.add('hidden'); newGame(+m[1]); }
 }
-window.__C2 = { loadWorld, userLevel, startUserLevel, endUser, LVLS, setEventLogOpen, reportCard, showUpgrades, histGet, savePut, HIST, histLevel, showHist, showCamp, showHistBrief, showArchive, endHist, applyEra, startTutorial, TSTEPS, coachNext, coachEnd, Store, showStore, Net, exportSave, importSave, showSaveTools, showBoard, RP, VO, SND, startReplay, endReplay, applyA11y, musicLevel, SPECIALS, dailyConfig, endlessConfig, buildModeLevel, showModes, showModeBrief, endMode, endlessWave, theaterOf, CAMP_N, THEATERS, DIFF, WEATHER, WX, emRange, runEvent, spawnWave, MEDALS, ACH, COS, checkAch, effLife, medalsFor, endLevel, showEnd, showLevels, showAch, showCosmetics, progress, I18N, tr, applyLang, SET, restockAll, autoResupplyTick, pickEntity, pickTargetFor, showPause, showSettings, tutTick, TUT, get G() { return G; }, get MAP() { return MAP; }, newGame, step, setSpeed, startOps, SAM, AIR, THREAT, makeLevel, placeUnit, launchMission, missionStation, firstReady, bestReady, inPoly, onLand, toggleEmit, emitters, isEmitting, airbases, validPlace, resize, view, UI, select, buildDock, refreshDock };
+window.__C2 = { loadWorld, userLevel, startUserLevel, endUser, LVLS, showUserLevels, showEditor, get ED() { return ED; }, showMenu, setEventLogOpen, reportCard, showUpgrades, histGet, savePut, HIST, histLevel, showHist, showCamp, showHistBrief, showArchive, endHist, applyEra, startTutorial, TSTEPS, coachNext, coachEnd, Store, showStore, Net, exportSave, importSave, showSaveTools, showBoard, RP, VO, SND, startReplay, endReplay, applyA11y, musicLevel, SPECIALS, dailyConfig, endlessConfig, buildModeLevel, showModes, showModeBrief, endMode, endlessWave, theaterOf, CAMP_N, THEATERS, DIFF, WEATHER, WX, emRange, runEvent, spawnWave, MEDALS, ACH, COS, checkAch, effLife, medalsFor, endLevel, showEnd, showLevels, showAch, showCosmetics, progress, I18N, tr, applyLang, SET, restockAll, autoResupplyTick, pickEntity, pickTargetFor, showPause, showSettings, tutTick, TUT, get G() { return G; }, get MAP() { return MAP; }, newGame, step, setSpeed, startOps, SAM, AIR, THREAT, makeLevel, placeUnit, launchMission, missionStation, firstReady, bestReady, inPoly, onLand, toggleEmit, emitters, isEmitting, airbases, validPlace, resize, view, UI, select, buildDock, refreshDock };
 init();
 })();

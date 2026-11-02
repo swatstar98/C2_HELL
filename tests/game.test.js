@@ -22,6 +22,7 @@ for (const l of LANGS) test('arranque limpio y sin claves de traducción a la vi
   const miss = new Set();
   const pg = await page('lang=' + l + '&unlock&nointro', { init: () => { let v; Object.defineProperty(window, 'I18N', { configurable: true, get: () => v, set: o => { const t = o.t; o.t = (k, p, d) => { const r = t(k, p, d); if (r === k && d === undefined && /\./.test(k)) (window.__missing = window.__missing || new Set()).add(k); return r; }; v = o; } }); } });
   await pg.evaluate(() => { const A = __C2; A.showLevels(); A.showAch(); A.showCosmetics(); A.showModes(); A.showSettings(); document.querySelector('[data-a=access]').click(); A.showSaveTools(); A.showStore(); A.showHist && A.showCamp('korea'); A.showHistBrief('korea', 1); A.showArchive('korea'); A.showUpgrades(() => {}); });
+  await pg.evaluate(() => { const A = __C2, L = Object.assign(window.C2_LEVEL.blankLevel(), { name: 'x', as: [['capital', 40, -3]] }); A.LVLS.put({ key: 'ki', origin: 'mine', level: L, wonHash: null, best: { win: false, score: 10, t: 5 } }); A.LVLS.put({ key: 'kj', origin: 'recv', level: L, wonHash: null, best: null }); A.showUserLevels(); A.showUserLevels('recv'); document.querySelector('#overlay .ue-row [data-r=del]').click(); for (let s = 1; s <= 4; s++) A.showEditor('ki', s); A.showEditor(); A.ED.level.name = ''; A.showEditor(A.ED.key, 1); });
   await pg.evaluate(() => { const A = __C2; A.newGame(3); A.startOps(1); for (let i = 0; i < 400; i++) A.step(1 / 20); A.showPause(); });
   const m = await pg.evaluate(() => [...(window.__missing || [])]);
   assert.deepEqual(m, [], 'claves sin traducir en ' + l);
@@ -143,6 +144,102 @@ test('user level: world map lazy', async () => {
   const pg = await page('lang=en&nointro');
   assert.equal(await pg.evaluate(() => typeof window.C2_WORLD), 'undefined');
   assert.equal(await pg.evaluate(async L => { await __C2.startUserLevel(L, {}); return typeof window.C2_WORLD; }, ulvl()), 'object');
+  noErrs(pg); await pg.context().close();
+});
+test('user level: pause hides medals and Quit goes back the user way', async () => {
+  const pg = await page('lang=en&nointro');
+  for (const back of ['editor', undefined]) {
+    const r = await pg.evaluate(async ({ L, back }) => { const A = __C2; A.LVLS.put({ key: 'kp', origin: 'mine', level: L, wonHash: null, best: null }); await A.startUserLevel(L, { key: 'kp', back }); A.G.demo = false; A.showPause(); return { mdl: !!document.querySelector('#overlay .mdl') }; }, { L: ulvl(), back });
+    assert.equal(r.mdl, false, 'sin medallas en la pausa de un nivel de jugador');
+    await pg.click('#overlay [data-a=quit]'); await pg.click('#overlay [data-a=quit]');
+    const where = await pg.evaluate(() => document.querySelector('#overlay #ue-name') ? 'editor' : document.querySelector('#overlay [data-a=new]') ? 'list' : 'other');
+    assert.equal(where, back === 'editor' ? 'editor' : 'list');
+  }
+  noErrs(pg); await pg.context().close();
+});
+test('user level: briefing shows escaped at game start', async () => {
+  const pg = await page('lang=en&nointro');
+  const r = await pg.evaluate(async L => { await __C2.startUserLevel(L, {}); const h = document.getElementById('hint'); return { shown: !h.classList.contains('hidden'), txt: h.textContent.includes(L.brief), tags: h.querySelectorAll('img').length, xss: window.__xss }; }, ulvl({ brief: 'Hold <img src=x onerror="window.__xss=1"> the line' }));
+  assert.deepEqual(r, { shown: true, txt: true, tags: 0, xss: undefined });
+  noErrs(pg); await pg.context().close();
+});
+// ---- lista de niveles de jugador y editor ----
+const ueRecs = pg => pg.evaluate(() => { const o = JSON.parse(localStorage.getItem('c2hell.levels') || 'null'); return o ? o.recs : []; });
+test('editor tile in menu, free', async () => {
+  const pg = await page('lang=en&nointro', { store: true });
+  await pg.evaluate(() => __C2.showMenu());
+  assert.equal(await pg.evaluate(() => __C2.Store.modes()), false, 'nada comprado');
+  await pg.click('#overlay [data-a=editor]');
+  const r = await pg.evaluate(() => ({ list: !!document.querySelector('#overlay [data-a=new]'), store: !!document.querySelector('#overlay .prod, #overlay [data-a=store]'), lock: /🔒/.test(document.getElementById('overlay').textContent) }));
+  assert.deepEqual(r, { list: true, store: false, lock: false });
+  noErrs(pg); await pg.context().close();
+});
+test('name required', async () => {
+  const pg = await page('lang=en&nointro');
+  await pg.evaluate(() => __C2.showUserLevels());
+  await pg.click('#overlay [data-a=new]');
+  assert.equal(await pg.evaluate(() => document.querySelector('#overlay [data-a=next]').disabled), false, 'un nivel nuevo tiene nombre');
+  await pg.fill('#ue-name', '');
+  const r = await pg.evaluate(() => ({ next: document.querySelector('#overlay [data-a=next]').disabled, test: document.querySelector('#overlay [data-a=test]').disabled, hint: document.getElementById('ue-hint').textContent, need: __C2.tr('ue.name.need'), max: document.getElementById('ue-name').maxLength }));
+  const { need, ...got } = r; assert.deepEqual(got, { next: true, test: true, hint: need, max: 40 });
+  await pg.click('#overlay [data-a=brief]');
+  assert.equal(await pg.evaluate(() => document.getElementById('ue-brief').maxLength), 280);
+  noErrs(pg); await pg.context().close();
+});
+test('new → saved draft', async () => {
+  const pg = await page('lang=en&nointro');
+  await pg.evaluate(() => __C2.showUserLevels());
+  await pg.click('#overlay [data-a=new]');
+  await pg.fill('#ue-name', 'My <i>level</i>');
+  await pg.click('#overlay [data-a=back]');
+  const r = await pg.evaluate(() => ({ rows: document.querySelectorAll('#overlay .ue-row').length, tab: document.querySelector('#overlay [data-tab=mine]').classList.contains('sel'), name: document.querySelector('#overlay .ue-row b').textContent }));
+  assert.deepEqual(r, { rows: 1, tab: true, name: 'My <i>level</i>' });
+  const recs = await ueRecs(pg);
+  assert.equal(recs.length, 1); assert.equal(recs[0].origin, 'mine'); assert.equal(recs[0].level.name, 'My <i>level</i>');
+  noErrs(pg); await pg.context().close();
+});
+test('delete asks first', async () => {
+  const pg = await page('lang=en&nointro');
+  await pg.evaluate(L => { __C2.LVLS.put({ key: 'kd', origin: 'mine', level: L, wonHash: null, best: null }); __C2.showUserLevels(); }, ulvl());
+  await pg.click('#overlay .ue-row [data-r=del]');
+  assert.ok(await pg.evaluate(() => !!document.querySelector('#overlay [data-a=yes]') && !!document.querySelector('#overlay [data-a=no]')), 'pide confirmación');
+  assert.equal((await ueRecs(pg)).length, 1, 'aún no borra');
+  await pg.click('#overlay [data-a=no]');
+  assert.equal(await pg.evaluate(() => document.querySelectorAll('#overlay .ue-row').length), 1);
+  await pg.click('#overlay .ue-row [data-r=del]'); await pg.click('#overlay [data-a=yes]');
+  assert.equal(await pg.evaluate(() => document.querySelectorAll('#overlay .ue-row').length), 0);
+  assert.equal((await ueRecs(pg)).length, 0);
+  noErrs(pg); await pg.context().close();
+});
+test('user levels list: received rows, share lock, edit copy', async () => {
+  const pg = await page('lang=en&nointro');
+  const r = await pg.evaluate(L => {
+    const A = __C2; A.SET.nick = 'Me';
+    A.LVLS.put({ key: 'km', origin: 'mine', level: L, wonHash: null, best: { win: true, score: 1234, t: 90 } });
+    A.LVLS.put({ key: 'kr', origin: 'recv', level: Object.assign({}, L, { name: '<img src=x onerror="window.__xss=1">', author: 'Ann' }), wonHash: null, best: null });
+    A.showUserLevels();
+    const row = document.querySelector('#overlay .ue-row'), mine = { share: row.querySelector('[data-r=share]').disabled, lock: row.textContent.includes(A.tr('ue.share.locked')), best: row.textContent.includes('1234'), waves: row.textContent.includes('5') };
+    document.querySelector('#overlay [data-tab=recv]').click();
+    const rr = document.querySelector('#overlay .ue-row'), recv = { share: rr.querySelector('[data-r=share]').disabled, name: rr.querySelector('b').textContent, author: rr.textContent.includes('Ann') };
+    rr.querySelector('[data-r=edit]').click();
+    const recs = A.LVLS.list();
+    return { mine, recv, xss: window.__xss, editor: !!document.getElementById('ue-name'), nMine: recs.mine.length, nRecv: recs.recv.length, copy: recs.mine.some(x => x.level.basedOn === 'Ann' && x.level.author === 'Me') };
+  }, ulvl());
+  assert.deepEqual(r, { mine: { share: true, lock: true, best: true, waves: true }, recv: { share: false, name: '<img src=x onerror="window.__xss=1">', author: true }, xss: undefined, editor: true, nMine: 2, nRecv: 1, copy: true });
+  noErrs(pg); await pg.context().close();
+});
+test('editor: steps save, Test play goes back to the editor', async () => {
+  const pg = await page('lang=en&nointro');
+  const r = await pg.evaluate(L => { const A = __C2; A.LVLS.put({ key: 'ke', origin: 'mine', level: L, wonHash: null, best: null }); A.showEditor('ke'); return document.querySelector('#overlay .ue-step').textContent; }, ulvl());
+  assert.match(r, /1 \/ 4/);
+  await pg.fill('#ue-name', 'Renamed'); await pg.click('#overlay [data-a=next]');
+  assert.match(await pg.evaluate(() => document.querySelector('#overlay .ue-step').textContent), /2 \/ 4/);
+  assert.equal((await ueRecs(pg))[0].level.name, 'Renamed', 'guarda al cambiar de paso');
+  await pg.click('#overlay [data-a=test]');
+  await pg.waitForFunction(() => __C2.G && __C2.G.mode === 'user');
+  assert.deepEqual(await pg.evaluate(() => ({ key: __C2.G.cfg.key, back: __C2.G.cfg.back })), { key: 'ke', back: 'editor' });
+  await pg.evaluate(() => { __C2.G.demo = false; __C2.showPause(); }); await pg.click('#overlay [data-a=quit]'); await pg.click('#overlay [data-a=quit]');
+  assert.match(await pg.evaluate(() => document.querySelector('#overlay .ue-step').textContent), /2 \/ 4/, 'vuelve al paso desde el que se probó');
   noErrs(pg); await pg.context().close();
 });
 for (const mode of ['daily', 'endless']) test('simulación · modo ' + mode, async () => {
