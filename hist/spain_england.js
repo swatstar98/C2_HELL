@@ -121,7 +121,7 @@
       sam: { ship: { short: es ? 'F-100' : 'TYPE 23', cost: 330, range: 330, reload: 2.1, ammo: 16, mspeed: 470, mcost: 28, radar: 250, restock: 90, unlock: 4, pk: { drone: .68, cruise: .78, ballistic: .42, arm: .62 } } },
       air: es ? {
         f16: { short: 'EF-18M', name: 'F/A-18M Hornet', unlock: 1 },
-        f15e: { short: 'C.16', name: 'Eurofighter Typhoon', unlock: 4 },
+        f15e: { short: 'EF-2000', name: 'Eurofighter Typhoon', unlock: 4 },
         ah64: { short: 'AV-8B+', name: 'AV-8B+ Harrier II', speed: 115, fuel: 105, strike: .42, unlock: 8 },
         e2: { unlock: 99 }, mq9: { unlock: 99 }, tanker: { unlock: 99 }
       } : {

@@ -14,3 +14,7 @@ assets/logo/*.png
 keystore.properties
 
 store/REVIEWER_CODE.txt
+
+.superpowers/
+.codegraph/
+.social-video-render.log

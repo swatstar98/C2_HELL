@@ -6,7 +6,7 @@ const FILES = ['./', 'index.html', 'style.css', 'game.js', 'intro.js', 'i18n.js'
 self.addEventListener('install', e => { e.waitUntil(caches.open(VER).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VER).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
-  const r = e.request; if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
+  const r = e.request, url = new URL(r.url); if (r.method !== 'GET' || url.origin !== location.origin || url.pathname.endsWith('/audio/cic-ambience.mp3')) return;
   e.respondWith(caches.match(r, { ignoreSearch: true }).then(hit => {
     const net = fetch(r).then(res => { if (res && res.ok) { const cp = res.clone(); caches.open(VER).then(c => c.put(r, cp)); } return res; }).catch(() => hit);
     return hit || net;

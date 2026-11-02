@@ -204,7 +204,7 @@ function briefCounts(lv) {
 
 /* ============================ ESTADO ============================ */
 let G = null;
-const UI = { tab: 'def', mode: 'idle', spec: null, ghost: null, drag: null, ptr: null, hintShown: {} };
+const UI = { tab: 'def', mode: 'idle', spec: null, ghost: null, drag: null, ptr: null, hintShown: {}, panelMore: false };
 const view = { w: 1, h: 1, dpr: 1, s: 1, ox: 0, oy: 0, R: 12, fit: 1, zoom: 1, zmax: 5, dirty: false };
 const cv = $('#c'); let ctx = cv.getContext('2d');
 const bg = document.createElement('canvas');
@@ -238,10 +238,10 @@ function saveGet() {
   return o;
 }
 function savePut(o) { try { if (!(o.v > SAVE_V)) o.v = SAVE_V; localStorage.setItem('c2hell.save', JSON.stringify(o)); } catch (e) { /* sin almacenamiento */ } }
-const SET = Object.assign({ snd: true, vib: true, rings: true, scale: 1, tutDone: false, cos: {}, diff: 'normal', music: true, voice: true, cb: false, ui: 1, ap: false, online: false, nick: '', contrast: 'off', infoDensity: 'full', choiceMode: 'all', targetAssist: 'standard', autoResupply: 'off', reduceMotion: false, oneHand: false, announcements: true, captions: true, keys: {} }, saveGet().set || {});
+const SET = Object.assign({ snd: true, vib: true, rings: true, scale: 1, tutDone: false, cos: {}, diff: 'normal', music: true, voice: true, cb: false, ui: 1, ap: false, online: false, nick: '', contrast: 'off', infoDensity: 'focused', choiceMode: 'all', targetAssist: 'standard', autoResupply: 'off', reduceMotion: false, oneHand: false, announcements: true, captions: true, keys: {} }, saveGet().set || {});
 if (typeof SET.contrast === 'boolean') SET.contrast = SET.contrast ? 'high' : 'off';
 if (!['off', 'high', 'extreme'].includes(SET.contrast)) SET.contrast = 'off';
-if (!['full', 'focused'].includes(SET.infoDensity)) SET.infoDensity = 'full';
+if (!['full', 'focused'].includes(SET.infoDensity)) SET.infoDensity = 'focused';
 if (!['all', 'essential'].includes(SET.choiceMode)) SET.choiceMode = 'all';
 if (!['standard', 'forgiving', 'extra'].includes(SET.targetAssist)) SET.targetAssist = 'standard';
 if (!['off', 'low', 'medium'].includes(SET.autoResupply)) SET.autoResupply = 'off';
@@ -254,7 +254,7 @@ function applyA11y() {
   Object.assign(C, SET.cb ? CB : SET.contrast === 'extreme' ? HC : CN); const r = document.documentElement;
   if (SET.cb || SET.contrast === 'extreme') for (const id in THREAT) THREAT[id].col = C.red;
   if (SET.cb) r.setAttribute('data-cb', '1'); else r.removeAttribute('data-cb');
-  r.setAttribute('data-ui', String(SET.ui || 1)); SND.musicOn = SET.music !== false;
+  r.setAttribute('data-ui', String(SET.ui || 1)); SND.musicOn = SET.music !== false; SND.syncAmbience();
   r.setAttribute('data-contrast', SET.contrast);
   r.setAttribute('data-info-density', SET.infoDensity);
   r.setAttribute('data-reduced-motion', SET.reduceMotion ? '1' : '0');
@@ -281,10 +281,11 @@ function newGame(n, cfg) {
   applyEra(cfg && cfg.mode === 'hist' ? HIST[cfg.camp].era : null); retextStatic();
   const up = cfg && cfg.mode === 'hist' ? Object.assign({}, histGet(cfg.camp).h.up) : (progress().up || {});   // cada campaña histórica tiene sus propias mejoras (save.hist[id].up)
   loadTheater(lv.tobj || lv.theater, computeH()); resize();
-  G = { up, n, lv, mode: cfg ? cfg.mode : 'camp', cfg, hist: cfg && cfg.mode === 'hist' ? { camp: cfg.camp, m: cfg.m } : null, noteIdx: 0, t: 0, speed: 0, phase: 'prep', over: false, endTimer: 0, credits: Math.round(lv.credits * (1 + .1 * (up.budget || 0))), id: 1, waveIdx: 0,
+  G = { up, n, lv, mode: cfg ? cfg.mode : 'camp', cfg, hist: cfg && cfg.mode === 'hist' ? { camp: cfg.camp, m: cfg.m } : null, noteIdx: 0, t: 0, speed: 0, phase: 'prep', over: false, endTimer: 0, credits: Math.round(lv.credits * (1 + .1 * (up.budget || 0))), id: 1, waveIdx: 0, plannedAir: [],
         assets: [], units: [], sites: [], threats: [], pending: [], missiles: [], fx: [], air: [], sel: null, buyBase: null, armQueue: [], armResponse: null,
         stats: { kills: 0, leaked: 0, fired: 0, spent: 0, value: 0, armInterceptBonus: 0, airLost: 0, strikes: 0, spentCredits: 0, evaded: 0,
           killKind: {}, armLost: 0, streak: 0, bestStreak: 0, cleanWaves: 0, detSum: 0, detN: 0, earlySite: false, sitesKilled: 0, sorties: 0, jams: 0, ordersOk: 0 } };
+  SND.syncAmbience();
   for (const a of MAP.T.assets) {
     const p = MAP.proj(a.lat, a.lon), o = Object.assign({ hp: 100, maxhp: 100, emit: true, rdown: 0 }, ASSET_TYPE[a.type], { id: a.id, type: a.type, owner: a.owner || null, x: p[0], y: p[1] });
     Object.defineProperty(o, 'name', { get: () => tr('pl.' + a.name, null, a.name), enumerable: true }); G.assets.push(o);
@@ -300,13 +301,13 @@ function newGame(n, cfg) {
   allocFleet(fl);
   UI.mode = 'idle'; UI.spec = null; UI.ghost = null; UI.hintShown = {}; UI.rosterSig = '';
   if (UI.tab !== 'def' && UI.tab !== 'air' && UI.tab !== 'rad') UI.tab = 'def';
-  $('#log').innerHTML = ''; hidePanel(); setHint(null);
+  LOGBUF.length = 0; setEventLogOpen(false); $('#log').innerHTML = ''; hideRadarInfo(); hidePanel(); setHint(null);
   G.demo = false; G.floats = []; G.craters = []; G.evIdx = 0; G.order = null; G.waveStat = []; G.victory = null; G.zoom = 1; G.hl = null; $('#toasts').innerHTML = ''; G.stats.blind = 0; G.stats.dry = 0; G.stats.leakKind = {};
   FXS.shake = 0; FXS.flash = 0; FXS.hold = 0; FXS.pulse = 0; FXS.slow = 0; RP.buf = []; RP.acc = 0;
   buildDock(); setPhase('prep'); refreshTop();
   $('#overlay').classList.add('hidden');
   G.tut = null; G.tutT = 0; goalInit();
-  if (cfg && cfg.mode === 'tut') coachStart(); else setHint(tr('hint.plan'), 'plan');
+  if (cfg && cfg.mode === 'tut') coachStart();
   log(tr('log.level', { n, name: lv.name.toUpperCase(), th: tr('th.' + MAP.T.id + '.name').toUpperCase() }));
   if (G.hist) histIntro();
 }
@@ -391,7 +392,7 @@ const SND = {
         this.unmute = a; a.play().catch(() => { /* se reintentará con otro gesto */ });
       } catch (e) { /* sin audio HTML5 */ }
     } else if (this.unmute.paused) this.unmute.play().catch(() => { /* idem */ });
-    this.musicStart(); this.loadSamples();
+    this.musicStart(); this.loadSamples(); this.ambienceStart();
   },
   gate(key) { const n = performance.now(); if (n - (this.last[key] || 0) < 70) return false; this.last[key] = n; return true; },
   tone(f, d, type, v, slide, key) {
@@ -419,7 +420,23 @@ const SND = {
   ach() { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.tone(f, .22, 'triangle', .06, 0, 'ach' + i), i * 90)); },
   fanfare() { [392, 523, 659, 784, 1047].forEach((f, i) => setTimeout(() => { this.tone(f, .5, 'triangle', .07, 0, 'fa' + i); this.tone(f / 2, .5, 'sawtooth', .02, 0, 'fb' + i); }, i * 140)); },
   /* música adaptativa y procedural: pad en La menor (Am-F-C-G); la intensidad añade bajo, arpegio, charles y bombo */
-  mus: null, musicOn: true,
+  mus: null, musicOn: true, amb: null, ambSource: null, ambGain: null,
+  ambienceStart() {
+    if (!this.ac || !G || !this.musicOn || !this.on || this.amb) return;
+    const a = document.createElement('audio'); a.loop = true; a.preload = 'none'; a.setAttribute('playsinline', '');
+    a.src = 'audio/cic-ambience.mp3';
+    try {
+      const src = this.ac.createMediaElementSource(a), gain = this.ac.createGain();
+      gain.gain.value = .18; src.connect(gain); gain.connect(this.mbus);
+      this.ambSource = src; this.ambGain = gain;
+    } catch (e) { /* si el navegador no admite la mezcla, se mantiene la música original */ }
+    this.amb = a; this.syncAmbience();
+  },
+  syncAmbience() {
+    if (!this.amb) { if (this.ac && G && this.on && this.musicOn) this.ambienceStart(); return; }
+    if (!G || !this.on || !this.musicOn || document.hidden) { this.amb.pause(); return; }
+    if (this.amb.paused) this.amb.play().catch(() => { /* se reintentará con el siguiente gesto */ });
+  },
   musicStart() {
     if (!this.ac || this.mus) return;
     this.mus = { step: 0, next: this.ac.currentTime + .2, lvl: 0, timer: setInterval(() => this.musicSched(), 100) };
@@ -628,33 +645,72 @@ const mapPt = (x, y, r) => { const b = cv.getBoundingClientRect(), sx = b.left +
 const firstTracked = () => G.threats.find(t => t.alive && t.tracked);
 const chipOf = type => (G.chips || []).find(c => c.a.type === type && c.a.state === 'hangar');
 const chipRect = c => { if (!c) return null; const b = cv.getBoundingClientRect(); return { x: b.left + c.x, y: b.top + c.y, w: c.w, h: c.h }; };
-const TSTEPS = [
-  { id: 'intro', info: true },
-  { id: 'map', info: true, target: () => crect($('#mapwrap')) },
-  { id: 'cred', info: true, target: () => crect($('#s-cred')) },
-  { id: 'sam', act: true, tab: 'def', target: () => crect(cardRefs.shorad && cardRefs.shorad.el), done: () => G.units.length >= 1 },
-  { id: 'gun', act: true, tab: 'def', target: () => crect(cardRefs.gun && cardRefs.gun.el), done: () => G.units.length >= 2 },
-  { id: 'air', act: true, target: () => crect($('.tab[data-tab=air]')), done: () => UI.tab === 'air' },
-  { id: 'fleet', info: true, target: () => crect($('#cards')) },
-  { id: 'chips', info: true, target: () => chipRect(chipOf('f16')) },
-  { id: 'rad', act: true, target: () => crect($('.tab[data-tab=rad]')), done: () => UI.tab === 'rad' },
-  { id: 'emit', act: true, target: () => crect($('#cards .card.em:not(.master)') || $('#cards')), done: () => (G.tutT || 0) >= 2 },
-  { id: 'start', act: true, target: () => crect($('#btn-start')), done: () => G.phase === 'ops' },
-  { id: 'wait', wait: true, done: () => !!firstTracked() || G.over },
-  { id: 'sel', act: true, pause: true, target: () => { const t = firstTracked(); return t ? mapPt(t.x, t.y, 26) : null; }, done: () => G.sel && G.sel.kind === 'threat' },
-  { id: 'int', act: true, pause: true, target: () => chipRect(chipOf('f16')), done: () => G.air.some(a => a.state !== 'hangar') },
-  { id: 'watch', wait: true, done: () => G.waveIdx >= 2 || G.over },
-  { id: 'last', wait: true, done: () => false }
+function tutPicketPoint() {
+  if (!G) return null;
+  if (!G.tutPicketPoint) {
+    const cap = G.assets.find(a => a.type === 'capital') || G.assets[0];
+    if (cap) G.tutPicketPoint = { x: clamp(cap.x, 40, WW - 40), y: clamp(cap.y - 180, 40, WH - 40) };
+  }
+  return G.tutPicketPoint || null;
+}
+function tutSilentEmitter() {
+  const p = tutPicketPoint(); if (!G || !p) return null;
+  const live = emitters();
+  if (G.tutSilentEmitter && live.includes(G.tutSilentEmitter)) return G.tutSilentEmitter;
+  const away = live.filter(e => dst(e.x, e.y, p.x, p.y) > 60);
+  const pool = away.length ? away : live;
+  pool.sort((a, b) => dst(b.x, b.y, p.x, p.y) - dst(a.x, a.y, p.x, p.y));
+  G.tutSilentEmitter = pool[0] || null;
+  return G.tutSilentEmitter;
+}
+function tutSilentEmitterCard() { const e = tutSilentEmitter(), ref = e && emRefs.find(q => q.e === e); return crect(ref && ref.el); }
+const TUTORIALS = [
+  { id: 'basic', title: 'tt.lesson.basic.title', desc: 'tt.lesson.basic.desc' },
+  { id: 'air', title: 'tt.lesson.air.title', desc: 'tt.lesson.air.desc' },
+  { id: 'spectrum', title: 'tt.lesson.spectrum.title', desc: 'tt.lesson.spectrum.desc' }
 ];
+if (!SET.tutorialProgress || typeof SET.tutorialProgress !== 'object') {
+  SET.tutorialProgress = SET.tutDone ? { basic: true, air: true, spectrum: true } : {};
+}
+const TUTORIAL_STEPS = {
+  basic: [
+    { id: 'intro', info: true },
+    { id: 'sam', act: true, tab: 'def', target: () => crect(cardRefs.shorad && cardRefs.shorad.el), done: () => G.units.some(u => u.def.id === 'shorad') },
+    { id: 'gun', act: true, tab: 'def', target: () => { const a = G.assets.find(q => q.type === 'capital'); return a ? mapPt(a.x, a.y, 25) : crect(cardRefs.gun && cardRefs.gun.el); }, done: () => { const a = G.assets.find(q => q.type === 'capital'); return !!a && G.units.some(u => u.def.id === 'gun' && dst(u.x, u.y, a.x, a.y) <= u.def.range); } },
+    { id: 'start', act: true, target: () => crect($('#btn-start')), done: () => G.phase === 'ops' },
+    { id: 'wait', wait: true, done: () => !!firstTracked() || G.over },
+    { id: 'symbols', info: true, pause: true, target: () => { const t = firstTracked(); return t ? mapPt(t.x, t.y, 26) : null; } },
+    { id: 'sel', act: true, pause: true, target: () => { const t = firstTracked(); return t ? mapPt(t.x, t.y, 26) : null; }, done: () => G.sel && G.sel.kind === 'threat' }
+  ],
+  air: [
+    { id: 'fleet', info: true, tab: 'air', target: () => crect($('#cards')) },
+    { id: 'plan', act: true, tab: 'air', target: () => { const p = tutPicketPoint(); return p ? mapPt(p.x, p.y, 25) : chipRect(chipOf('e2')); }, done: () => { const p = tutPicketPoint(); return !!p && G.plannedAir.some(q => q.type === 'e2' && q.kind === 'aew' && dst(q.x, q.y, p.x, p.y) <= 100); } },
+    { id: 'start', act: true, target: () => crect($('#btn-start')), done: () => G.phase === 'ops' },
+    { id: 'wait', wait: true, done: () => !!firstTracked() || G.over },
+    { id: 'symbols', info: true, pause: true, target: () => { const t = firstTracked(); return t ? mapPt(t.x, t.y, 26) : null; } },
+    { id: 'sel', act: true, pause: true, target: () => { const t = firstTracked(); return t ? mapPt(t.x, t.y, 26) : null; }, done: () => G.sel && G.sel.kind === 'threat' },
+    { id: 'int', act: true, pause: true, target: () => chipRect(chipOf('f16')), done: () => G.air.some(a => a.type === 'f16' && a.mission && a.mission.kind === 'int') }
+  ],
+  spectrum: [
+    { id: 'rad', act: true, target: () => crect($('.tab[data-tab=rad]')), done: () => UI.tab === 'rad' },
+    { id: 'emit', act: true, target: () => tutSilentEmitterCard() || crect($('#cards .card.em:not(.master)') || $('#cards')), done: () => { const e = tutSilentEmitter(); return !!e && !isEmitting(e) && emitters().some(q => q !== e && isEmitting(q)); } },
+    { id: 'start', act: true, target: () => crect($('#btn-start')), done: () => G.phase === 'ops' },
+    { id: 'wait', wait: true, done: () => !!firstTracked() || G.over },
+    { id: 'symbols', info: true, pause: true, target: () => { const t = firstTracked(); return t ? mapPt(t.x, t.y, 26) : null; } },
+    { id: 'sel', act: true, pause: true, target: () => { const t = firstTracked(); return t ? mapPt(t.x, t.y, 26) : null; }, done: () => G.sel && G.sel.kind === 'threat' },
+    { id: 'int', act: true, pause: true, target: () => chipRect(chipOf('f16')), done: () => G.air.some(a => a.type === 'f16' && a.mission && a.mission.kind === 'int') }
+  ]
+};
+const TSTEPS = TUTORIAL_STEPS.basic;
+const activeTutorialSteps = () => TUTORIAL_STEPS[G && G.cfg && G.cfg.lesson] || TUTORIAL_STEPS.basic;
 const coachEl = () => $('#coach');
-function coachStart() { G.coach = { i: 0 }; coachShow(); }
+function coachStart() { G.coach = { i: 0, lesson: G.cfg && G.cfg.lesson || 'basic' }; coachShow(); }
 function coachHide() { const c = coachEl(); if (c) c.classList.add('hidden'); }
 function coachShow() {
-  const c = coachEl(), st = TSTEPS[G.coach.i]; if (!c || !st) return;
+  const steps = activeTutorialSteps(), c = coachEl(), st = steps[G.coach.i]; if (!c || !st) return;
   if (st.tab && UI.tab !== st.tab) { UI.tab = st.tab; buildDock(); }
   if (st.pause && G.phase === 'ops' && G.speed > 0) { G.coachSpd = G.speed; setSpeed(0); }
-  const last = G.coach.i === TSTEPS.length - 1;
-  c.innerHTML = '<div id="coach-hl"></div><div id="coach-card"><div class="ch"><b>' + tr('tt.head', { i: G.coach.i + 1, n: TSTEPS.length }) + '</b><button class="cskip" data-a="cskip">' + tr('tt.skip') + '</button></div>' +
+  c.innerHTML = '<div id="coach-hl"></div><div id="coach-card"><div class="ch"><b>' + tr('tt.head', { i: G.coach.i + 1, n: steps.length }) + '</b><button class="cskip" data-a="cskip">' + tr('tt.skip') + '</button></div>' +
     '<h3>' + tr('tt.' + st.id + '.t') + '</h3><p>' + tr('tt.' + st.id + '.d') + '</p>' + (st.info ? '<button class="big go" data-a="cnext">' + tr('tt.next') + '</button>' : '<div class="cwait">' + (st.act ? tr('tt.doit') : tr('tt.wait')) + '</div>') + '</div>';
   c.classList.remove('hidden'); c.dataset.i = G.coach.i;
   const nx = $('[data-a=cnext]', c); if (nx) nx.onclick = () => coachNext();
@@ -662,40 +718,76 @@ function coachShow() {
   SND.ping(); coachLayout();
 }
 function coachLayout() {
-  const c = coachEl(); if (!c || !G || !G.coach) return; const st = TSTEPS[G.coach.i]; if (!st) return;
-  const r = st.target && st.target(), hl = $('#coach-hl', c), card = $('#coach-card', c); if (!hl || !card) return;
+  const c = coachEl(); if (!c || !G || !G.coach) return; const st = activeTutorialSteps()[G.coach.i]; if (!st) return;
+  const r = st.target && st.target(), map = crect($('#mapwrap')), hl = $('#coach-hl', c), card = $('#coach-card', c); if (!hl || !card) return;
   if (r) { hl.style.cssText = 'display:block;left:' + (r.x - 5) + 'px;top:' + (r.y - 5) + 'px;width:' + (r.w + 10) + 'px;height:' + (r.h + 10) + 'px'; } else hl.style.display = 'none';
-  const vh = innerHeight;
-  const top = !!r && r.y > vh * .40 && r.y < vh * .72;   // objetivo en la mitad baja del mapa → tarjeta arriba; resto → tarjeta justo sobre el dock
-  card.classList.toggle('top', top || !r); card.classList.toggle('btm', !top && !!r);
+  const h = card.getBoundingClientRect().height, maxTop = Math.max(8, innerHeight - h - 8), mapTop = map ? map.y + 8 : 8, mapBottom = map ? map.y + map.h - h - 8 : maxTop;
+  const top = clamp(mapTop, 8, maxTop), bottom = clamp(mapBottom, 8, maxTop);
+  card.style.maxHeight = Math.max(110, Math.min((map && map.h || innerHeight) - 16, innerHeight * .36)) + 'px';
+  const overlap = y => !!r && y < r.y + r.h + 12 && y + h > r.y - 12;
+  const targetBelowCenter = !!r && map && r.y + r.h / 2 > map.y + map.h / 2;
+  const preferred = targetBelowCenter ? top : bottom, alternate = targetBelowCenter ? bottom : top;
+  const before = r ? clamp(r.y - h - 12, 8, maxTop) : maxTop, after = r ? clamp(r.y + r.h + 12, 8, maxTop) : bottom;
+  const candidates = [...new Set(targetBelowCenter
+    ? [before, preferred, alternate, after, 8, maxTop]
+    : [after, preferred, alternate, before, 8, maxTop])];
+  const clear = candidates.find(y => !overlap(y));
+  const safest = candidates.sort((a, b) => Math.max(0, r ? r.y - (a + h) : 0, r ? a - (r.y + r.h) : 0) - Math.max(0, r ? r.y - (b + h) : 0, r ? b - (r.y + r.h) : 0)).pop();
+  card.style.top = (clear == null ? safest : clear) + 'px';
+  card.style.bottom = 'auto';
 }
 function coachNext() {
   if (!G || !G.coach) return; G.coach.i++;
   if (G.coachSpd && G.phase === 'ops' && !G.over && G.speed === 0) { setSpeed(G.coachSpd); } G.coachSpd = 0;
-  if (G.coach.i >= TSTEPS.length) { coachEnd(false); return; }
+  if (G.coach.i >= activeTutorialSteps().length) { G.coach.completed = true; coachEnd(false); return; }
   coachShow();
 }
 function coachEnd(skipped) {
-  if (G) { G.coach = null; if (G.coachSpd && G.phase === 'ops' && !G.over) setSpeed(G.coachSpd); G.coachSpd = 0; }
+  if (G) {
+    if (G.coach && G.coach.completed) { SET.tutorialProgress[G.coach.lesson] = true; SET.tutDone = true; saveSet(); }
+    G.coach = null; if (G.coachSpd && G.phase === 'ops' && !G.over) setSpeed(G.coachSpd); G.coachSpd = 0;
+  }
   coachHide(); if (skipped) { SET.tutDone = true; saveSet(); }
 }
 function coachTick() {
-  if (!G || !G.coach || G.demo) return; const st = TSTEPS[G.coach.i]; if (!st) return;
+  if (!G || !G.coach || G.demo) return; const st = activeTutorialSteps()[G.coach.i]; if (!st) return;
   if (st.done && st.done()) { coachNext(); return; }
   coachLayout();
 }
-function tutLevel() {
-  const lv = makeLevel(1, { seed: 4242, weather: 'clear', theater: 0, diff: 'normal', name: () => tr('tt.name') });
-  lv.waves = [{ t: 1, items: [{ kind: 'drone', count: 3 }], focus: false }, { t: 24, items: [{ kind: 'drone', count: 4 }], focus: false }, { t: 46, items: [{ kind: 'drone', count: 4 }, { kind: 'cruise', count: 1 }], focus: false }];
-  lv.events = []; lv.nSites = 1; lv.credits = 520; lv.income = 6; lv.fleet = { f16: 2 }; lv.spawnWin = 46; lv.evasive = 0; lv.siteDef = .05; lv.tutorial = true;
+function tutLevel(lesson) {
+  const seed = lesson === 'air' ? 4243 : lesson === 'spectrum' ? 4244 : 4242;
+  const lv = makeLevel(1, { seed, weather: 'clear', theater: 0, diff: 'normal', name: () => tr('tt.name') });
+  lv.waves = lesson === 'basic'
+    ? [{ t: 1, items: [{ kind: 'drone', count: 2 }], focus: false }, { t: 20, items: [{ kind: 'drone', count: 3 }], focus: false }]
+    : [{ t: 1, items: [{ kind: 'drone', count: 3 }], focus: false }, { t: 24, items: [{ kind: 'drone', count: 4 }], focus: false }, { t: 46, items: [{ kind: 'drone', count: 4 }, { kind: 'cruise', count: 1 }], focus: false }];
+  lv.events = []; lv.nSites = 1; lv.credits = 520; lv.income = 6; lv.fleet = lesson === 'basic' ? { f16: 1 } : lesson === 'air' ? { f16: 2, e2: 1 } : { f16: 2, e2: 1 }; lv.spawnWin = 46; lv.evasive = 0; lv.siteDef = .05; lv.tutorial = true;
   return lv;
 }
-function startTutorial() { newGame(1, { mode: 'tut', seed: 4242 }); }
+function tutorialUnlocked(lesson) {
+  const i = TUTORIALS.findIndex(q => q.id === lesson);
+  return i <= 0 || !!SET.tutorialProgress[TUTORIALS[i - 1].id];
+}
+function showTutorials(back) {
+  const h = '<h2>' + tr('tt.hub.title') + '</h2><p>' + tr('tt.hub.intro') + '</p>' + TUTORIALS.map(q => {
+    const done = !!SET.tutorialProgress[q.id], open = tutorialUnlocked(q.id), status = done ? tr('tt.lesson.done') : open ? tr('tt.lesson.available') : tr('tt.lesson.locked');
+    return '<button class="big lesson-card' + (open ? ' go' : ' locked') + '" data-lesson="' + q.id + '"' + (open ? '' : ' disabled') + '><b>' + tr(q.title) + '</b><small>' + tr(q.desc) + '</small><em>' + status + '</em></button>';
+  }).join('') + '<button class="big" data-a="campaign">' + tr('tt.lesson.campaign') + '</button><button class="big" data-a="back">' + tr('back') + '</button>';
+  const o = showOverlay(h);
+  $$('[data-lesson]', o).forEach(b => b.onclick = () => startTutorial(b.dataset.lesson));
+  $('[data-a=campaign]', o).onclick = () => { SET.tutDone = true; saveSet(); showLevels(); };
+  $('[data-a=back]', o).onclick = back || showMenu;
+}
+function startTutorial(lesson) {
+  lesson = lesson || 'basic';
+  if (!tutorialUnlocked(lesson)) return showTutorials();
+  newGame(1, { mode: 'tut', seed: lesson === 'basic' ? 4242 : lesson === 'air' ? 4243 : 4244, lesson });
+}
 function showTutEnd(win) {
   SET.tutDone = true; saveSet();
-  const o = showOverlay('<h2>' + (win ? tr('tt.end.t') : tr('tt.lose.t')) + '</h2><p>' + (win ? tr('tt.end.d') : tr('tt.lose.d')) + '</p>' + threatOutcomesHtml(G.stats) +
-    (win ? '<button class="big go" data-a="camp">' + tr('tt.end.go') + '</button><button class="big" data-a="again">' + tr('tt.again') + '</button>' : '<button class="big go" data-a="again">' + tr('tt.again') + '</button><button class="big" data-a="camp">' + tr('tt.end.go') + '</button>') + '<button class="big" data-a="menu">' + tr('back.menu') + '</button>');
-  $('[data-a=camp]', o).onclick = showLevels; $('[data-a=again]', o).onclick = startTutorial; $('[data-a=menu]', o).onclick = showMenu;
+  const lesson = G && G.cfg && G.cfg.lesson || 'basic', title = TUTORIALS.find(q => q.id === lesson);
+  const o = showOverlay('<h2>' + (win ? tr('tt.lesson.done') + ' · ' + tr(title ? title.title : 'tt.end.t') : tr('tt.lose.t')) + '</h2><p>' + (win ? tr(title ? title.desc : 'tt.end.d') : tr('tt.lose.d')) + '</p>' + threatOutcomesHtml(G.stats) +
+    (win ? '<button class="big go" data-a="camp">' + tr('tt.end.go') + '</button><button class="big" data-a="again">' + tr('tt.again') + '</button>' : '<button class="big go" data-a="again">' + tr('tt.again') + '</button><button class="big" data-a="camp">' + tr('tt.end.go') + '</button>') + '<button class="big" data-a="lessons">' + tr('tt.hub.title') + '</button><button class="big" data-a="menu">' + tr('back.menu') + '</button>');
+  $('[data-a=camp]', o).onclick = showLevels; $('[data-a=again]', o).onclick = () => startTutorial(lesson); $('[data-a=lessons]', o).onclick = () => showTutorials(showLevels); $('[data-a=menu]', o).onclick = showMenu;
 }
 function ttyType(d) {   // teletipo: el texto se va escribiendo, con un clic por tramo
   const full = d.textContent; d.dataset.full = full; const walker = [], w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) walker.push([n, n.nodeValue]);
@@ -733,13 +825,27 @@ function autoResupplyTick() {
   if (n) { const msg = tr('log.restocked', { n }); log(msg, 'good'); toast(msg, 'good', 4200); refreshDock(); refreshTop(); }
 }
 const LOGBUF = [];
-function log(msg, cls) {
-  LOGBUF.push('T+' + mmss(G ? G.t : 0) + ' ' + msg); if (LOGBUF.length > 12) LOGBUF.shift();
+let eventLogOpen = false;
+function appendLogEntry(entry) {
   const box = $('#log'), d = document.createElement('div');
-  d.textContent = 'T+' + mmss(G ? G.t : 0) + ' ' + msg; if (cls) d.className = cls;
+  d.textContent = entry.text; if (entry.cls) d.className = entry.cls;
   box.appendChild(d);
-  while (box.children.length > 4) box.removeChild(box.firstChild);
-  setTimeout(() => d.remove(), 7000);
+}
+function renderLogBuffer() {
+  const box = $('#log'); box.replaceChildren();
+  LOGBUF.forEach(appendLogEntry); box.scrollTop = box.scrollHeight;
+}
+function setEventLogOpen(open) {
+  eventLogOpen = typeof open === 'boolean' ? open : !eventLogOpen;
+  const drawer = $('#event-drawer'), button = $('#btn-events');
+  drawer.classList.toggle('hidden', !eventLogOpen); drawer.setAttribute('aria-hidden', String(!eventLogOpen));
+  button.setAttribute('aria-expanded', String(eventLogOpen));
+  if (eventLogOpen) { hideRadarInfo(); renderLogBuffer(); }
+}
+function log(msg, cls) {
+  const entry = { text: 'T+' + mmss(G ? G.t : 0) + ' ' + msg, cls: cls || '' };
+  LOGBUF.push(entry); if (LOGBUF.length > 12) LOGBUF.shift();
+  if (eventLogOpen) { appendLogEntry(entry); const box = $('#log'); while (box.children.length > 12) box.removeChild(box.firstChild); box.scrollTop = box.scrollHeight; }
 }
 function setHint(html, key) {
   const h = $('#hint');
@@ -758,8 +864,11 @@ function setPhase(p) {
 }
 function startOps(sp) {
   if (!G || G.over || G.phase !== 'prep') return;
+  const coachStep = G.coach && activeTutorialSteps()[G.coach.i];
+  if (coachStep && coachStep.id !== 'start') { log(tr('log.tutPrepFirst'), 'warn'); return; }
   setPhase('ops'); banner(tr('phase.ops') + '<small>' + tr('banner.ops') + '</small>'); log(tr('log.opsStart'), 'warn');
   if ($('#hint').dataset.key === 'plan') setHint(null);
+  dispatchPlannedAir();
   SND.init(); setSpeed(sp || 1);
 }
 function setSpeed(s) {
@@ -789,6 +898,8 @@ function refreshTop() {
 const cardRefs = {}, emRefs = [];
 let baseCardEl = null, masterEl = null;
 function readyCount(type) { return G.air.filter(a => a.type === type && a.state === 'hangar' && a.home.hp > 0).length; }
+function plannedCount(type) { return G && G.plannedAir ? G.plannedAir.filter(p => p.type === type).length : 0; }
+function planSlots(type) { return Math.max(0, readyCount(type) - plannedCount(type)); }
 function totalCount(type) { return G.air.filter(a => a.type === type).length; }
 const airSig = () => G.air.map(a => a.id).join(',') + '|' + (G.buyBase ? G.buyBase.id : '');
 const radSig = () => emitters().map(e => e.id).join(',');
@@ -864,7 +975,7 @@ function buildDock() {
       const sep = document.createElement('div'); sep.className = 'sep'; sep.textContent = tr('fleet'); box.appendChild(sep);
       for (const a of G.air) {
         const el = document.createElement('div'); el.className = 'chip'; el.dataset.id = a.id;
-        el.innerHTML = '<b>' + a.label + '</b><span class="bs">' + a.home.name.slice(0, 9) + '</span><span class="s" data-s></span><i class="fb"><u data-f></u></i>';
+        el.innerHTML = '<b>' + a.label + '</b><span class="bs">' + a.home.name.slice(0, 9) + '</span><span class="s" data-s></span><span class="ars" data-ars></span><i class="fb"><u data-f></u></i>';
         el.addEventListener('click', () => { if (UI.mode !== 'idle') cancelMode(); select({ kind: 'air', ref: a }); });
         box.appendChild(el);
       }
@@ -875,18 +986,18 @@ function buildDock() {
 function refreshDock() {
   if (!G) return;
   if (UI.tab !== 'def' && curSig() !== UI.rosterSig) { buildDock(); return; }
-  { const rc = restockCost(), rb = $('#btn-restock'); rb.textContent = rc ? tr('restock') + ' ◈' + rc : tr('restock'); rb.disabled = !rc || G.credits < 1; }
-  { const em = emitters(), on = em.filter(isEmitting).length, t = $('.tab[data-tab=rad]');
-    t.textContent = em.length ? tr('tab.rad') + ' ' + on + '/' + em.length : tr('tab.rad'); t.classList.toggle('alert', G.threats.some(q => q.alive && q.kind === 'arm')); }
+  { const rc = restockCost(), rb = $('#btn-restock'); $('.restock-label', rb).textContent = tr('restock'); $('#restock-cost').textContent = rc ? '◈' + rc : ''; rb.disabled = !rc || G.credits < 1; }
+  { const em = emitters(), on = em.filter(isEmitting).length, t = $('.tab[data-tab=rad]'), count = $('.tab-count', t);
+    count.textContent = em.length ? on + '/' + em.length : ''; t.setAttribute('aria-label', em.length ? tr('tab.rad') + ' ' + on + '/' + em.length : tr('tab.rad')); t.classList.toggle('alert', G.threats.some(q => q.alive && q.kind === 'arm')); }
   for (const id in cardRefs) {
     const { el, spec, D } = cardRefs[id];
     const armed = UI.spec && UI.spec.id === id && UI.mode !== 'idle';
     el.classList.toggle('armed', !!armed);
     if (spec.kind === 'sam') { const c = placeCost(D), ce = $('[data-c]', el); ce.textContent = '◈ ' + c; ce.classList.toggle('prem', c > D.cost); el.classList.toggle('off', G.credits < c || G.lv.rule === 'airOnly'); }
     else {
-      const r = readyCount(id), t = totalCount(id);
+      const r = G.phase === 'prep' ? planSlots(id) : readyCount(id), t = totalCount(id);
       $('[data-r]', el).textContent = G.phase === 'prep' ? tr('dock.inFleet', { n: t }) : tr('dock.ready', { r, n: t });
-      el.classList.toggle('off', G.phase === 'ops' && r === 0);
+      el.classList.toggle('off', r === 0);
       $('.buy', el).disabled = G.credits < D.cost || !G.buyBase || baseCount(G.buyBase) >= baseCap();
     }
   }
@@ -895,6 +1006,8 @@ function refreshDock() {
     const a = G.air.find(q => q.id === +el.dataset.id); if (!a) continue;
     el.className = 'chip ' + (a.state === 'hangar' ? (a.home.hp > 0 ? 'ready' : 'dead') : a.state) + (G.sel && G.sel.ref === a ? ' sel' : '');
     $('.bs', el).textContent = a.home.name.slice(0, 9); $('[data-s]', el).textContent = airStateTxt(a);
+    const fuelPct = Math.max(0, Math.round(a.fuel / a.def.fuel * 100)), ammo = a.def.ammo ? ' · M' + Math.max(0, Math.floor(a.ammo)) : '';
+    $('[data-ars]', el).textContent = fuelPct + '%' + ammo;
     $('[data-f]', el).style.width = (a.state === 'out' || a.state === 'rtb' ? a.fuel / a.def.fuel * 100 : 100) + '%';
   }
   for (const { el, e } of emRefs) {
@@ -950,7 +1063,10 @@ function canArm(spec) {
   if (G.over) return false;
   if (spec.kind === 'sam' && G.lv.rule === 'airOnly') { log(tr('log.airOnly'), 'warn'); return false; }
   if (spec.kind === 'sam') { if (G.credits < placeCost(SAM[spec.id])) { log(tr('log.noCredits'), 'warn'); return false; } return true; }
-  if (G.phase === 'prep') { log(tr('log.prepAir'), 'warn'); return false; }
+  if (G.phase === 'prep') {
+    if (planSlots(spec.id) > 0) return true;
+    log(tr('log.noCells', { a: AIR[spec.id].short }), 'warn'); return false;
+  }
   if (!readyCount(spec.id)) { log(tr('log.noCells', { a: AIR[spec.id].short }), 'warn'); return false; }
   return true;
 }
@@ -1028,6 +1144,31 @@ function launchMission(af, m) {
   return true;
 }
 function missionStation(kind, x, y) { return { kind, x, y, ang: 0, phase: 'transit' }; }
+function queueAirPlan(type, m) {
+  if (!G || G.phase !== 'prep' || !AIR[type]) return false;
+  if (planSlots(type) <= 0) { log(tr('log.noCells', { a: AIR[type].short }), 'warn'); return false; }
+  if (m.kind === 'int') { log(tr('log.contactOnly'), 'warn'); return false; }
+  const q = { type, kind: m.kind, x: m.kind === 'strike' ? m.site.x : m.x, y: m.kind === 'strike' ? m.site.y : m.y };
+  if (m.kind === 'strike') q.siteId = m.site.id;
+  G.plannedAir.push(q);
+  const target = m.kind === 'strike' ? m.site.name : m.kind.toUpperCase();
+  log(tr('log.planQueued', { a: AIR[type].short, m: target }), 'good');
+  refreshDock(); if (G.sel) renderPanel(); return true;
+}
+function dispatchPlannedAir() {
+  if (!G || !G.plannedAir || !G.plannedAir.length) return;
+  const plans = G.plannedAir.splice(0);
+  for (const p of plans) {
+    const D = AIR[p.type], af = D && bestReady(p.type, p.x, p.y);
+    let m = p.kind === 'strike' ? { kind: 'strike', site: G.sites.find(s => s.id === p.siteId && s.alive && !s.sanct) } : missionStation(p.kind, p.x, p.y);
+    if (!af || !m || (m.kind === 'strike' && !m.site)) { log(tr('log.planSkipped', { a: D ? D.short : p.type }), 'warn'); continue; }
+    if (launchMission(af, m)) {
+      const target = m.kind === 'strike' ? m.site.name : m.kind.toUpperCase();
+      log(tr('log.planLaunched', { a: af.label, m: target }));
+    } else log(tr('log.planSkipped', { a: af.label }), 'warn');
+  }
+  refreshDock(); if (G.sel) renderPanel();
+}
 function stationKind(D) { return D.id === 'e2' ? 'aew' : D.id === 'mq9' ? 'isr' : D.id === 'tanker' ? 'tank' : 'cap'; }
 function bestReady(type, x, y) {      // la célula lista cuya base está más cerca del punto
   if (x === undefined) { const s0 = G.sites.find(q => q.alive) || G.sites[0]; if (s0) { x = s0.x; y = s0.y; } else { x = 500; y = 0; } }
@@ -1512,6 +1653,30 @@ function pickEntity(sx, sy) {
   for (const a of G.assets) tryc('asset', a, a.x, a.y);
   return best;
 }
+function radarPick(p) { return !!(p && (p.kind === 'unit' || p.kind === 'asset') && emitters().includes(p.ref)); }
+function hideRadarInfo() {
+  const box = $('#radar-info'); if (!box) return;
+  box.classList.add('hidden'); box.setAttribute('aria-hidden', 'true');
+}
+function showRadarInfo(p, cx, cy) {
+  if (!radarPick(p)) return;
+  const e = p.ref, box = $('#radar-info'), map = $('#mapwrap').getBoundingClientRect();
+  const state = e.rdown > 0 ? 'damaged' : e.jam > 0 ? 'jam' : isEmitting(e) ? 'on' : 'off';
+  $('#radar-info-name').textContent = e.name || e.def.short;
+  $('#radar-info-state').textContent = emitTxt(e);
+  $('#radar-info-range').textContent = tr('em.det', { r: Math.round(emRange(e)) });
+  box.dataset.state = state; box.classList.remove('hidden'); box.setAttribute('aria-hidden', 'false');
+  const w = box.offsetWidth, h = box.offsetHeight, x = cx - map.left, y = cy - map.top, gap = 12;
+  let left = x + gap;
+  if (left + w > map.width - 8) left = x - w - gap;
+  if (left < 8 || (left < x + gap && left + w > x - gap)) left = (map.width - w) / 2;
+  left = clamp(left, 8, Math.max(8, map.width - w - 8));
+  let top = y - h - gap;
+  if (top < 8) top = y + gap;
+  if (top + h > map.height - 8) top = (map.height - h) / 2;
+  top = clamp(top, 8, Math.max(8, map.height - h - 8));
+  box.style.left = left + 'px'; box.style.top = top + 'px';
+}
 function pickTargetFor(D, sx, sy) {
   let best = null, bd = 32 * (SET.targetAssist === 'extra' ? 3 : SET.targetAssist === 'forgiving' ? 2 : 1);
   if (D.pk && D.pk.drone) for (const t of G.threats) if (t.alive && t.tracked && interceptPk(D, t) > 0) {
@@ -1522,9 +1687,10 @@ function pickTargetFor(D, sx, sy) {
   }
   return best;
 }
-function hidePanel() { if (G) { G.sel = null; const z = G.apz; G.apz = 0; if (z && !G.over) setSpeed(z); } $('#panel').classList.add('hidden'); }
+function hidePanel() { if (G) { G.sel = null; const z = G.apz; G.apz = 0; if (z && !G.over) setSpeed(z); } UI.panelMore = false; $('#panel').classList.add('hidden'); }
 function select(sel) {
   if (SET.ap && G.speed > 0 && G.phase === 'ops' && !G.demo && !G.over) { G.apz = G.speed; setSpeed(0); }
+  if (!G.sel || G.sel.ref !== sel.ref) UI.panelMore = false;
   G.sel = sel; renderPanel();
 }
 /* repetición de los últimos segundos: instantáneas a 10 Hz que se reproducen sobre el mapa */
@@ -1553,6 +1719,7 @@ const pb = (v, mx, col) => '<div class="pb"><i style="width:' + clamp(v / mx * 1
 const refund = u => G.phase === 'prep' ? (u.paid || u.def.cost) : Math.round(u.def.cost * .6);
 const fwdDist = b => Math.round(Math.min(...G.sites.filter(q => q.alive).map(q => dst(b.x, b.y, q.x, q.y)), 9999));
 function emitTxt(e) { return e.rdown > 0 ? tr('st.damaged', { s: Math.ceil(e.rdown) }) : e.jam > 0 ? tr('st.jammed', { s: Math.ceil(e.jam) }) : isEmitting(e) ? tr('st.emitting') : tr('st.off'); }
+function emitterTag(e) { return e.rdown > 0 ? ['DMG', C.red] : e.jam > 0 ? ['JAM', C.amber] : isEmitting(e) ? ['ON', C.cyan] : ['OFF', '#97a6af']; }
 function batteryEngagementReason(u, t) {
   if (u.ammo <= 0) return tr('p.cover.ammo');
   if (!t.tracked || t.lost) return tr('p.cover.track');
@@ -1608,6 +1775,9 @@ function renderPanel() {
       if (G.phase === 'prep') {
         h += '<div class="sub">' + tr('p.rebase') + '</div>';
         for (const b of airbases()) if (b !== r.home) h += '<button class="pbtn" data-a="rebase" data-t="' + b.id + '"' + (b.hp <= 0 || baseCount(b) >= baseCap() ? ' disabled' : '') + '>→ ' + b.name + '<span class="pct">' + baseCount(b) + '/' + baseCap() + tr('p.front', { n: fwdDist(b) }) + '</span></button>';
+        if (r.home.hp > 0 && planSlots(r.type) > 0) h += '<button class="pbtn" data-a="sortie">' + tr('p.planSortie') + ' <span class="pct">' + tr('p.tapMap') + '</span></button>';
+        const plans = G.plannedAir.map((p, i) => ({ p, i })).filter(q => q.p.type === r.type);
+        if (plans.length) h += '<div class="sub">' + tr('p.plannedSorties') + '</div>' + plans.map(q => '<button class="pbtn" data-a="cancelPlan" data-t="' + q.i + '">' + AIR[q.p.type].short + ' → ' + (q.p.kind === 'strike' ? (G.sites.find(s => s.id === q.p.siteId) || {}).name || tr('mis.strike') : q.p.kind.toUpperCase()) + ' <span class="pct">' + tr('p.planRemove') + '</span></button>').join('');
       } else h += (r.home.hp > 0 ? '<button class="pbtn" data-a="sortie">' + tr('p.sortie') + ' <span class="pct">' + tr('p.tapMap') + '</span></button>' : '<div class="sub">' + tr('p.baseInop') + '</div>');
     } else if (r.state === 'turn') {
       h += '<div class="row"><span>' + tr('p.turn') + '</span><span>' + Math.ceil(r.turn) + 's</span></div>';
@@ -1620,15 +1790,15 @@ function renderPanel() {
   } else if (s.kind === 'site') {
     h = '<h3>' + r.name + '</h3><div class="sub">' + tr('p.siteSub', { aa: Math.round(r.def * 100) }) + '</div>';
     const enr = G.air.filter(a => a.mission && a.mission.kind === 'strike' && a.mission.site === r);
+    if (G.phase === 'prep' && !r.sanct) h += '<div class="sub">' + tr('p.siteprep') + '</div>';
     let any = false;
-    if (G.phase === 'prep') h += '<div class="sub">' + tr('p.siteprep') + '</div>';
-    else if (r.sanct) h += '<div class="sub" style="color:var(--amber)">' + tr('hist.sanct') + '</div>';
+    if (r.sanct) h += '<div class="sub" style="color:var(--amber)">' + tr('hist.sanct') + '</div>';
     else for (const type of ['f15e', 'f16', 'ah64', 'mq9']) {
       const D = AIR[type]; if (G.n < D.unlock) continue;
-      const rc = readyCount(type), p = strikeP(D, r), bs = bestReady(type, r.x, r.y);
+      const rc = G.phase === 'prep' ? planSlots(type) : readyCount(type), p = strikeP(D, r), bs = bestReady(type, r.x, r.y);
       let acc = p; for (const e of enr) acc = 1 - (1 - acc) * (1 - strikeP(e.def, r));
       any = true;
-      h += '<button class="pbtn danger" data-a="strike" data-t="' + type + '"' + (rc ? '' : ' disabled') + '>' + D.short + ' ×' + rc + (bs ? ' <small>' + Math.ceil(dst(bs.home.x, bs.home.y, r.x, r.y) / D.speed) + 's</small>' : '') + '<span class="pct">' + Math.round(p * 100) + '%' + (enr.length ? ' → ' + Math.round(acc * 100) + '%' : '') + '</span>' + (!rc ? '<small class="block-reason">' + airUnavailableReason(type) + '</small>' : '') + '</button>';
+      h += '<button class="pbtn danger" data-a="strike" data-t="' + type + '"' + (rc ? '' : ' disabled') + '>' + D.short + (G.phase === 'prep' ? ' ' + tr('p.planLabel') : ' ×' + rc) + (bs ? ' <small>' + Math.ceil(dst(bs.home.x, bs.home.y, r.x, r.y) / D.speed) + 's</small>' : '') + '<span class="pct">' + Math.round(p * 100) + '%' + (enr.length ? ' → ' + Math.round(acc * 100) + '%' : '') + '</span>' + (!rc ? '<small class="block-reason">' + airUnavailableReason(type) + '</small>' : '') + '</button>';
     }
     if (enr.length) h += '<div class="sub" style="margin-top:6px">' + tr('p.enroute') + enr.map(e => e.label).join(', ') + '</div>';
     if (!any && G.phase === 'ops') h += '<div class="sub">' + tr('p.noStrike') + '</div>';
@@ -1650,11 +1820,15 @@ function renderPanel() {
       return '<div class="coverage-row ' + (ready ? 'ready' : '') + '"><span>' + (ready ? '✓' : '·') + ' ' + u.name + '</span><span>' + reason + '</span></div>';
     }).join('') + '</section>';
   }
-  p.innerHTML = h; p.classList.remove('hidden');
+  if (SET.infoDensity === 'focused') {
+    h = h.replace('</h3>', '</h3><button class="panel-more" data-a="details">' + tr(UI.panelMore ? 'a11y.lessDetails' : 'a11y.moreDetails') + '</button>');
+  }
+  p.innerHTML = h; p.classList.toggle('details-open', SET.infoDensity === 'full' || UI.panelMore); p.classList.remove('hidden');
   $$('.pbtn', p).forEach(b => b.addEventListener('click', () => panelAction(b.dataset.a, b.dataset.t)));
 }
 function panelAction(a, type) {
   const s = G.sel; if (!s || G.over) return;
+  if (a === 'details') { UI.panelMore = !UI.panelMore; renderPanel(); return; }
   const r = s.ref;
   if (a === 'roe') r.roe = r.roe === 'free' ? 'save' : 'free';
   else if (a === 'emit') { toggleEmit(r); return; }
@@ -1663,9 +1837,10 @@ function panelAction(a, type) {
   else if (a === 'sell') { G.credits += refund(r); G.units.splice(G.units.indexOf(r), 1); hidePanel(); refreshTop(); refreshDock(); return; }
   else if (a === 'rtb') startRTB(r);
   else if (a === 'retask') armMode({ kind: 'air', id: r.type }, r);
-  else if (a === 'sortie') armMode({ kind: 'air', id: r.type }, r);
+  else if (a === 'sortie') { if (G.phase !== 'prep' || planSlots(r.type) > 0) armMode({ kind: 'air', id: r.type }, r); else log(tr('log.noCells', { a: r.def.short }), 'warn'); }
+  else if (a === 'cancelPlan') { const i = Number(type); if (G.phase === 'prep' && Number.isInteger(i) && G.plannedAir[i]) { const [p] = G.plannedAir.splice(i, 1); log(tr('log.planCancelled', { a: AIR[p.type].short }), 'warn'); } }
   else if (a === 'rebase') { const b = G.assets.find(x => x.id === type); if (b && b.hp > 0 && baseCount(b) < baseCap()) { r.home = b; r.x = b.x; r.y = b.y; r.moved = true; log(r.label + ' → ' + b.name, 'good'); } }
-  else if (a === 'strike') { if (r.sanct) return; const af = bestReady(type, r.x, r.y); if (af && launchMission(af, { kind: 'strike', site: r })) log(af.label + ' (' + af.home.name + ') → ' + r.name + ' (ATAQUE)'); }
+  else if (a === 'strike') { if (r.sanct) return; if (G.phase === 'prep') { queueAirPlan(type, { kind: 'strike', site: r }); } else { const af = bestReady(type, r.x, r.y); if (af && launchMission(af, { kind: 'strike', site: r })) log(af.label + ' (' + af.home.name + ') → ' + r.name + ' (ATAQUE)'); } }
   else if (a === 'int') { const af = bestReady(type, r.x, r.y); if (af && launchMission(af, { kind: 'int', target: r })) log(af.label + ' (' + af.home.name + ') → H-' + r.id + ' (INTERCEPT.)'); }
   renderPanel(); refreshDock(); refreshTop();
 }
@@ -1697,6 +1872,7 @@ function commitGhost() {
     if (g.target && g.target.kind === 'int') m = { kind: 'int', target: g.target.t };
     else if (g.target && g.target.kind === 'strike') m = { kind: 'strike', site: g.target.s };
     else m = missionStation(stationKind(D), clamp(g.x, 20, WW - 20), clamp(g.y, 20, WH - 20));
+    if (G.phase === 'prep') return queueAirPlan(D.id, m);
     const tp = m.kind === 'int' ? m.target : m.kind === 'strike' ? m.site : m;
     const af = UI.spec.af || bestReady(D.id, tp.x, tp.y);
     if (!af) { log(tr('log.noCells', { a: D.short }), 'warn'); return false; }
@@ -1709,11 +1885,11 @@ function commitGhost() {
   }
   return false;
 }
-const PT = new Map(); let pinch = null;
+const PT = new Map(); let pinch = null, radarPressTimer = 0;
 function startPinch() {
   const [a, b] = [...PT.values()], r = cv.getBoundingClientRect(), mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
   pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: view.zoom, wx: (mx - view.ox) / view.s, wy: (my - view.oy) / view.s };
-  UI.ptr = null; UI.ghost = null;
+  clearTimeout(radarPressTimer); radarPressTimer = 0; hideRadarInfo(); UI.ptr = null; UI.ghost = null;
 }
 function movePinch() {
   if (PT.size < 2) return; const [a, b] = [...PT.values()], r = cv.getBoundingClientRect(), mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
@@ -1729,13 +1905,22 @@ function initPointer() {
   $('#zin').onclick = zc(1.5); $('#zout').onclick = zc(1 / 1.5); $('#zlvl').onclick = resetZoom; zoomUI();
   cv.addEventListener('pointerdown', e => {
     if (!G) return;
-    SND.init();
+    SND.init(); if (eventLogOpen) setEventLogOpen(false); hideRadarInfo();
     PT.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (e.pointerType === 'mouse' && e.button !== 0) { UI.pan = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { cv.setPointerCapture(e.pointerId); } catch (_) { /* ok */ } return; }
     if (PT.size === 2) { startPinch(); return; }
     if (PT.size > 2) return;
     UI.ptr = { lx: e.clientX, ly: e.clientY,  id: e.pointerId, x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY, moved: false, type: e.pointerType };
     if (UI.mode !== 'place') { const [, , px, py] = toWorld(e.clientX, e.clientY), ch = hitChip(px, py); if (ch) UI.ptr.chip = ch; }
+    if (UI.mode === 'idle' && !UI.ptr.chip && PT.size === 1) {
+      const [, , sx, sy] = toWorld(e.clientX, e.clientY), candidate = pickEntity(sx, sy);
+      if (radarPick(candidate)) {
+        UI.ptr.radarTarget = candidate; const id = e.pointerId, cx = e.clientX, cy = e.clientY;
+        clearTimeout(radarPressTimer); radarPressTimer = setTimeout(() => {
+          if (UI.ptr && UI.ptr.id === id && UI.ptr.radarTarget === candidate && !UI.ptr.moved && PT.size === 1) { UI.ptr.radarLong = true; showRadarInfo(candidate, cx, cy); }
+        }, 460);
+      }
+    }
     try { cv.setPointerCapture(e.pointerId); } catch (_) { /* ok */ }
     if (UI.mode !== 'idle') setGhost(e.clientX, e.clientY, e.pointerType);
   });
@@ -1745,28 +1930,29 @@ function initPointer() {
     if (pinch) { movePinch(); return; }
     if (UI.pan && UI.pan.id === e.pointerId) { panBy(e.clientX - UI.pan.x, e.clientY - UI.pan.y); UI.pan.x = e.clientX; UI.pan.y = e.clientY; return; }
     if (UI.ptr && UI.ptr.id === e.pointerId) {
-      UI.ptr.cx = e.clientX; UI.ptr.cy = e.clientY; if (Math.hypot(e.clientX - UI.ptr.x, e.clientY - UI.ptr.y) > 8) UI.ptr.moved = true;
+      UI.ptr.cx = e.clientX; UI.ptr.cy = e.clientY; if (Math.hypot(e.clientX - UI.ptr.x, e.clientY - UI.ptr.y) > 8) { UI.ptr.moved = true; clearTimeout(radarPressTimer); radarPressTimer = 0; }
       if (UI.ptr.moved && UI.mode === 'idle' && !UI.ptr.chip && view.zoom > 1.001) { panBy(e.clientX - UI.ptr.lx, e.clientY - UI.ptr.ly); UI.ptr.lx = e.clientX; UI.ptr.ly = e.clientY; }   // un dedo arrastra el mapa ampliado
     }
     if (UI.mode !== 'idle' && (e.pointerType === 'mouse' || UI.ptr)) setGhost(e.clientX, e.clientY, e.pointerType);
   });
   cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !UI.ptr) UI.ghost = null; });
-  cv.addEventListener('pointercancel', () => { UI.ptr = null; if (UI.mode !== 'idle') UI.ghost = null; });
+  cv.addEventListener('pointercancel', () => { clearTimeout(radarPressTimer); radarPressTimer = 0; UI.ptr = null; hideRadarInfo(); if (UI.mode !== 'idle') UI.ghost = null; });
   cv.addEventListener('pointerup', e => {
     if (!G || !UI.ptr || UI.ptr.id !== e.pointerId) return;
-    const was = UI.ptr; UI.ptr = null;
+    const was = UI.ptr; UI.ptr = null; clearTimeout(radarPressTimer); radarPressTimer = 0;
     const [, , sx, sy] = toWorld(e.clientX, e.clientY);
     if (was.chip) {
       const ch = was.chip, a = ch.a;
       if (!was.moved) { chipTap(ch); return; }
-      if (G.phase === 'ops' && a.state === 'hangar' && a.home.hp > 0 && !G.over) {   // arrastrar la ficha hasta el destino = orden directa
+      if ((G.phase === 'ops' || G.phase === 'prep') && a.state === 'hangar' && a.home.hp > 0 && !G.over) {   // arrastrar la ficha hasta el destino = orden directa
         if (UI.mode !== 'idle') cancelMode(); G.sel = null; hidePanel(); armMode({ kind: 'air', id: a.type }, a); setGhost(e.clientX, e.clientY, e.pointerType);
         commitGhost(); cancelMode(); renderPanel(); refreshDock(); refreshTop();
       }
       return;
     }
     if (UI.mode === 'idle') {
-      if (!was.moved) { const p = pickEntity(sx, sy); if (p) select(p); else hidePanel(); }
+      if (was.radarLong) return;
+      if (!was.moved) { const p = pickEntity(sx, sy); if (p && was.radarTarget && p.ref === was.radarTarget.ref && radarPick(p)) { toggleEmit(p.ref); return; } if (p) select(p); else hidePanel(); }
       return;
     }
     setGhost(e.clientX, e.clientY, e.pointerType);
@@ -1794,7 +1980,7 @@ function initPointer() {
     if (k === norm(actionKey('pause'))) { showPause(); return; }
     if (k === norm(actionKey('speed'))) { e.preventDefault(); setSpeed(G.speed ? 0 : 1); }
     else if (e.key === '1') setSpeed(1); else if (e.key === '2') setSpeed(2); else if (e.key === '3') setSpeed(4);
-    else if (e.key === 'Escape') { if (UI.mode !== 'idle' || G.sel) { cancelMode(); hidePanel(); } else showPause(); }
+    else if (e.key === 'Escape') { if (!$('#radar-info').classList.contains('hidden')) hideRadarInfo(); else if (eventLogOpen) setEventLogOpen(false); else if (UI.mode !== 'idle' || G.sel) { cancelMode(); hidePanel(); } else showPause(); }
   });
 }
 
@@ -2026,8 +2212,8 @@ function drawAsset(a) {
     }
     const hh = fontReady ? R * 1.0 : R * .8; ctx.fillStyle = '#0a1219'; ctx.fillRect(-R * 1.15, hh + 2, R * 2.3, 4);
     ctx.fillStyle = a.hp > 50 ? C.green : a.hp > 25 ? C.amber : C.red; ctx.fillRect(-R * 1.15, hh + 2, R * 2.3 * a.hp / 100, 4);
-    const off = a.radar && !isEmitting(a);
-    label(a.name + (a.type === 'airbase' ? ' ·' + G.air.filter(q => q.home === a).length : '') + (off ? ' OFF' : ''), 0, hh + 15, dead ? '#667' : '#8fc3ee', 8);
+    label(a.name + (a.type === 'airbase' ? ' ·' + G.air.filter(q => q.home === a).length : ''), 0, hh + 15, dead ? '#667' : '#8fc3ee', 8);
+    if (a.radar) { const [st, col2] = emitterTag(a); label('R·' + st, R * 1.55, 0, col2, 7); }
     if (a.type === 'airbase') armPulse(a, R * 1.7);
   });
 }
@@ -2048,7 +2234,8 @@ function drawUnit(u) {
       const f = u.ammo / u.max; ctx.fillStyle = '#0a1219'; ctx.fillRect(-R * 1.1, bo + 2, R * 2.2, 3);
       ctx.fillStyle = f > .3 ? C.cyan : C.red; ctx.fillRect(-R * 1.1, bo + 2, R * 2.2 * f, 3);
     }
-    label(u.name + (u.roe === 'save' ? ' ◦' : '') + (off ? ' OFF' : ''), 0, bo + 13, off ? '#7f95a6' : '#8fc3ee', 8);
+    label(u.name + (u.roe === 'save' ? ' ◦' : ''), 0, bo + 13, off ? '#7f95a6' : '#8fc3ee', 8);
+    if (D.radar || D.sensor) { const [st, col] = emitterTag(u); label('R·' + st, R * 1.55, 0, col, 7); }
     armPulse(u, R * 1.6);
   });
 }
@@ -2135,6 +2322,11 @@ function drawAir(a) {
     if (!fontReady) { ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(Math.cos(a.hdg) * R * 1.1, Math.sin(a.hdg) * R * 1.1); ctx.lineTo(Math.cos(a.hdg) * R * 2.3, Math.sin(a.hdg) * R * 2.3); ctx.stroke(); }
     airSymbol(a.type, R, a.state === 'rtb' ? '#9fb7c8' : cosCache.tint, a.hdg);
     label(a.label, 0, R * .5 + 12, '#8fc3ee', 8);
+    if (SET.infoDensity === 'full' || sel) {
+      const fuelPct = Math.max(0, Math.round(a.fuel / a.def.fuel * 100));
+      label(fuelPct + '%', R * 1.8, -2, fuelPct < 25 ? C.red : C.amber, 7);
+      if (a.def.ammo) label('M' + Math.max(0, Math.floor(a.ammo)), R * 1.8, 10, C.cyan, 7);
+    }
     if (a.tank) { ctx.strokeStyle = C.green; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, R * 1.7, 0, 7); ctx.stroke(); }
     if (sel) bracket(R * 1.6);
   });
@@ -2457,7 +2649,7 @@ function dailyConfig(date) {   // el mismo nivel para todo el mundo ese día: te
 }
 function endlessConfig() { const seed = (Math.random() * 1e9) | 0, r = mulberry(seed); return { mode: 'endless', seed, L: 7, theater: Math.floor(r() * TL()), weather: ['clear', 'night', 'fog', 'storm'][Math.floor(r() * 4)] }; }
 function buildModeLevel(cfg) {
-  if (cfg.mode === 'tut') return tutLevel();
+  if (cfg.mode === 'tut') return tutLevel(cfg.lesson);
   if (cfg.mode === 'hist') return histLevel(cfg);
   if (cfg.mode === 'endless') {
     const lv = makeLevel(cfg.L || 7, { endless: true, theater: cfg.theater, weather: cfg.weather, seed: cfg.seed, name: () => tr('md.endless') });
@@ -2893,7 +3085,7 @@ function showCampaigns() {
     tile('hist', '🎖 ' + tr('m.hist'), tr('m.hist.sub')) +
     tile('iberia', tr('m.iberia'), tr('m.iberia.sub')) +
     '<button class="big" data-a="back">' + tr('back.menu') + '</button>');
-  $('[data-a=camp]', o).onclick = () => { if (!SET.tutDone && !/[?&]unlock/.test(location.search)) startTutorial(); else showLevels(); };
+  $('[data-a=camp]', o).onclick = () => { if (!SET.tutDone && !/[?&]unlock/.test(location.search)) showTutorials(showLevels); else showLevels(); };
   $('[data-a=hist]', o).onclick = showHist;
   $('[data-a=iberia]', o).onclick = showIberia;
   $('[data-a=back]', o).onclick = showMenu;
@@ -2944,7 +3136,7 @@ function showLevels() {
   $$('canvas[data-k]', o).forEach(c2 => { const k = +c2.dataset.k, lvls = levelsOf(k); drawMini(c2, THEATERS[k], lvls.every(n => p.stars[n] > 0) ? 'sec' : !unlocked(lvls[0]) ? 'lock' : ''); });
   $$('.nd', o).forEach(b => b.onclick = () => showBrief(+b.dataset.n));
   $$('.paybtn', o).forEach(b => b.onclick = () => showStore(showLevels));
-  $('[data-a=tutorial]', o).onclick = startTutorial;
+  $('[data-a=tutorial]', o).onclick = () => showTutorials(showLevels);
   $('[data-a=back]', o).onclick = showMenu;
   $('[data-a=upg]', o).onclick = () => showUpgrades(showLevels);
   $('[data-a=ach]', o).onclick = () => showAch(showLevels);
@@ -2979,12 +3171,19 @@ function showCosmetics(back) {
 }
 function showUpgrades(back, camp) {
   const C = camp && HIST[camp], H = camp ? histGet(camp).h : progress(), ups = C ? C.upg.map(u => Object.assign({}, u, { name: ht(u.name), desc: ht(u.desc) })) : UPG;
-  const store = () => camp ? histGet(camp) : { p: progress(), h: progress() };
-  let h = '<h2>' + (C ? tr('h.upg') : tr('upg.title')) + '</h2>' + (C ? '<p class="sub">' + ht(C.name) + '</p>' : '') + '<div class="kv"><span>' + tr(C ? 'h.cp' : 'lv.cp') + '</span><span class="amber">' + H.cp + ' ' + tr('unit.pm') + '</span></div>';
+  const store = () => {
+    if (camp) return histGet(camp);
+    const p = progress(); return { p, h: p };
+  };
+  let h = '<h2>' + (C ? tr('h.upg') : tr('upg.title')) + '</h2>' + (C ? '<p class="sub">' + ht(C.name) + '</p>' : '') + '<p class="sub">' + tr('upg.how') + '</p><div class="kv"><span>' + tr(C ? 'h.cp' : 'lv.cp') + '</span><span class="amber">' + H.cp + ' ' + tr('unit.pm') + '</span></div>';
   for (const u of ups) {
     const lv = H.up[u.id] || 0, cost = u.cost * (lv + 1), maxed = lv >= u.max;
-    h += '<div class="up"><div><b>' + u.name + '</b> <span class="amber">' + '■'.repeat(lv) + '<span style="opacity:.25">' + '■'.repeat(u.max - lv) + '</span></span><div class="sub">' + u.desc + '</div></div>' +
-      '<button class="pbtn" style="width:auto;min-width:82px;margin:0" data-u="' + u.id + '"' + (maxed || H.cp < cost ? ' disabled' : '') + '>' + (maxed ? tr('upg.max') : cost + ' ' + tr('unit.pm')) + '</button></div>';
+    const perRank = { budget: 10, income: 10, pk: 5, reload: 6, ammo: 12, radar: 8, strike: 6, armor: 7, fleet: 1, hangar: 1 }[u.id];
+    const effect = rank => rank ? tr('upg.effect.' + u.id, { v: perRank * rank }) : tr('upg.effect.none');
+    h += '<div class="up"><div><b>' + u.name + '</b> <span class="amber">' + '■'.repeat(lv) + '<span style="opacity:.25">' + '■'.repeat(u.max - lv) + '</span></span>' +
+      '<div class="sub">' + tr('upg.owned', { lv, max: u.max }) + '</div><div class="sub">' + tr('upg.current', { effect: effect(lv) }) + '</div>' +
+      (maxed ? '' : '<div class="sub">' + tr('upg.next', { rank: lv + 1, effect: effect(lv + 1) }) + '</div>') + '<div class="sub">' + u.desc + '</div></div>' +
+      '<button class="pbtn" style="width:auto;min-width:82px;margin:0" data-u="' + u.id + '"' + (maxed || H.cp < cost ? ' disabled' : '') + '>' + (maxed ? tr('upg.max') : tr('upg.buy') + ' · ' + cost + ' ' + tr('unit.pm')) + '</button></div>';
   }
   const o = showOverlay(h + '<button class="big" data-a="back">' + tr('back') + '</button>');
   $$('[data-u]', o).forEach(b => b.onclick = () => {
@@ -3133,8 +3332,8 @@ function showSettings(back) {
   { const nk = $('#nick', o); if (nk) nk.onchange = () => { SET.nick = nk.value.trim().slice(0, 12); saveSet(); }; }
   $('[data-a=rep]', o).onclick = () => showReport(() => showSettings(back));
   $('[data-a=cr]', o).onclick = () => showCredits(() => showSettings(back));
-  $('[data-a=tut]', o).onclick = () => startTutorial();
-  confirmBtn($('[data-a=reset]', o), () => { const keep = { set: SET }; savePut(keep); SET.tutDone = false; saveSet(); showSettings(back); }, tr('set.resetConfirm'));
+  $('[data-a=tut]', o).onclick = () => showTutorials(() => showSettings(back));
+  confirmBtn($('[data-a=reset]', o), () => { const keep = { set: SET }; savePut(keep); SET.tutDone = false; SET.tutorialProgress = {}; saveSet(); showSettings(back); }, tr('set.resetConfirm'));
   $('[data-a=back]', o).onclick = back || showMenu;
 }
 function showAccessibility(back) {
@@ -3178,7 +3377,7 @@ function showAccessibility(back) {
     addEventListener('keydown', capture, true);
   });
   $('[data-a=help]', o).onclick = () => showHelp(() => showAccessibility(back));
-  $('[data-a=tut]', o).onclick = startTutorial;
+  $('[data-a=tut]', o).onclick = () => showTutorials(() => showAccessibility(back));
   $('[data-a=back]', o).onclick = () => showSettings(back);
 }
 function toggleFS() {
@@ -3324,7 +3523,7 @@ function frame(now) {
   if (G && G.rp) { rpAdvance(dt); draw(); requestAnimationFrame(frame); return; }
   FXS.pulse = Math.max(0, FXS.pulse - dt * .7);
   if (G && !G.over && G.speed > 0 && !(FXS.hold > 0)) {
-    let rem = dt * G.speed * (G.armResponse ? .18 / G.speed : FXS.slow > 0 ? .3 : 1);
+    let rem = dt * G.speed * SIM_SPEED_SCALE * (G.armResponse ? .18 / G.speed : FXS.slow > 0 ? .3 : 1);
     while (rem > 0 && !G.over) { const h = Math.min(rem, 1 / 30); step(h); rem -= h; }
   } else if (G && !G.over && FXS.hold > 0) { /* hitstop */ } else if (G && G.over) { const fd = G.victory ? dt * .5 : dt; if (G.victory) victoryTick(dt); for (const e of G.fx) e.t += fd; G.fx = G.fx.filter(e => e.t < e.dur); G.floats.forEach(f => f.t += fd); G.floats = G.floats.filter(f => f.t < 1.1); }
   FXS.shake = Math.max(0, FXS.shake - dt * 1.8); FXS.flash = Math.max(0, FXS.flash - dt * .9); FXS.lt = Math.max(0, FXS.lt - dt * 2.5);
@@ -3333,6 +3532,7 @@ function frame(now) {
   if (G && G.coach) coachTick();
   requestAnimationFrame(frame);
 }
+const SIM_SPEED_SCALE = .85;
 let slow = 0, achTick = 0;
 function musicLevel() {
   if (!G || G.demo || G.over || G.phase !== 'ops' || G.speed <= 0 || !$('#overlay').classList.contains('hidden')) return 0;
@@ -3372,13 +3572,16 @@ function init() {
   $$('.spd').forEach(b => b.addEventListener('click', () => G && !G.over && setSpeed(+b.dataset.s)));
   $$('.tab').forEach(b => b.addEventListener('click', () => { UI.tab = b.dataset.tab; cancelMode(); if (G) buildDock(); }));
   $('#btn-menu').addEventListener('click', showPause);
+  $('#btn-events').addEventListener('click', () => setEventLogOpen());
+  $('#btn-events-close').addEventListener('click', () => setEventLogOpen(false));
+  $('#radar-info-close').addEventListener('click', hideRadarInfo);
   const bs = $('#btn-snd'); SND.on = SET.snd; bs.style.opacity = SND.on ? 1 : .4;
   bs.addEventListener('click', () => { SET.snd = SND.on = !SND.on; SND.init(); bs.style.opacity = SND.on ? 1 : .4; saveSet(); });
   $('#btn-restock').addEventListener('click', restockAll);
   $('#btn-start').addEventListener('click', () => startOps(1));
   
   ['pointerdown', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, () => SND.init(), { passive: true }));
-  document.addEventListener('visibilitychange', () => { if (SND.ac) { try { document.hidden ? SND.ac.suspend() : SND.ac.resume(); } catch (e) { /* sin audio */ } if (document.hidden && window.speechSynthesis) speechSynthesis.cancel(); } });
+  document.addEventListener('visibilitychange', () => { if (SND.ac) { try { document.hidden ? SND.ac.suspend() : SND.ac.resume(); } catch (e) { /* sin audio */ } if (document.hidden && window.speechSynthesis) speechSynthesis.cancel(); } SND.syncAmbience(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && G && !G.over && !G.demo && G.speed > 0) { resumeSpeed = G.speed; setSpeed(0); log(tr('log.autoPause'), 'warn'); } });
   const rot = document.createElement('div'); rot.id = 'rotate'; rot.className = 'hidden'; rot.innerHTML = '<span></span><button>✕</button>';
   $('#mapwrap').appendChild(rot); $('button', rot).onclick = () => { rot.dataset.off = 1; rot.classList.add('hidden'); };

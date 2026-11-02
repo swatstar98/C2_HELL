@@ -18,15 +18,15 @@
 <div id="app">
   <header id="top">
     <div class="r1">
-      <div class="stat"><span class="lbl" data-i18n="hud.level">NIVEL</span><b id="s-level">1</b></div>
-      <div class="stat"><span class="lbl" data-i18n="hud.wave">OLEADA</span><b id="s-wave">0/0</b></div>
-      <div class="stat"><span class="lbl" data-i18n="hud.next">PRÓX.</span><b id="s-next">—</b></div>
-      <div class="stat"><span class="lbl">T+</span><b id="s-time">0:00</b></div>
-      <div class="stat"><span class="lbl" data-i18n="hud.credits">CRÉDITOS</span><b id="s-cred" class="amber">0</b></div>
+      <div class="stat"><span class="lbl" data-i18n="hud.level" data-short="◈">NIVEL</span><b id="s-level">1</b></div>
+      <div class="stat"><span class="lbl" data-i18n="hud.wave" data-short="≋">OLEADA</span><b id="s-wave">0/0</b></div>
+      <div class="stat"><span class="lbl" data-i18n="hud.next" data-short="⌛">PRÓX.</span><b id="s-next">—</b></div>
+      <div class="stat"><span class="lbl" data-short="◷">T+</span><b id="s-time">0:00</b></div>
+      <div class="stat"><span class="lbl" data-i18n="hud.credits" data-short="¤">CRÉDITOS</span><b id="s-cred" class="amber">0</b></div>
     </div>
     <div class="r2">
       <button id="btn-menu" class="tbtn" data-i18n-aria="a.menu" aria-label="Menú">☰</button>
-      <div class="stat grow"><span class="lbl" data-i18n="hud.integrity">INTEGRIDAD</span>
+      <div class="stat grow"><span class="lbl" data-i18n="hud.integrity" data-short="♥">INTEGRIDAD</span>
         <div class="bar"><i id="s-integ"></i></div></div>
       <button id="btn-snd" class="tbtn" data-i18n-aria="a.sound" aria-label="Sonido">♪</button>
     </div>
@@ -35,7 +35,15 @@
   <main id="mapwrap">
     <canvas id="c"></canvas>
     <div id="phase" class="prep">PREPARACIÓN</div>
-    <div id="log" role="log" aria-live="polite" aria-relevant="additions text" aria-atomic="false"></div>
+    <button id="btn-events" class="tbtn map-events" data-i18n-aria="a.events" aria-label="Events" aria-expanded="false">≋</button>
+    <section id="event-drawer" class="hidden" aria-hidden="true" data-i18n-aria="a.events" aria-label="Events">
+      <div class="event-drawer-head"><b aria-hidden="true">≋</b><span data-i18n="a.events">Events</span><button id="btn-events-close" class="tbtn" data-i18n-aria="a.close" aria-label="Close">×</button></div>
+      <div id="log" role="log" aria-live="polite" aria-relevant="additions text" aria-atomic="false"></div>
+    </section>
+    <aside id="radar-info" class="radar-info hidden" aria-hidden="true" role="dialog" aria-labelledby="radar-info-name" aria-describedby="radar-info-state">
+      <div class="radar-info-head"><span class="ntds-radar" aria-hidden="true">&#xE014;</span><b id="radar-info-name"></b><button id="radar-info-close" class="tbtn" data-i18n-aria="a.close" aria-label="Close">×</button></div>
+      <div id="radar-info-state"></div><div id="radar-info-range"></div>
+    </aside>
     <div id="panel" class="hidden"></div>
     <div id="hint" class="hidden"></div>
     <div id="banner" class="hidden"></div>
@@ -58,10 +66,10 @@
 
   <aside id="dock">
     <div id="tabs">
-      <button class="tab on" data-tab="def" data-i18n="tab.def">DEFENSA</button>
-      <button class="tab" data-tab="air" data-i18n="tab.air">AIRE</button>
-      <button class="tab" data-tab="rad" data-i18n="tab.rad">RADARES</button>
-      <button class="tabx" id="btn-restock" data-i18n-title="restock.title" title="Reabastecer todas las baterías [F]">REABAST.</button>
+      <button class="tab on" data-tab="def" data-i18n-aria="tab.def" aria-label="DEFENSA"><span class="tab-glyph" aria-hidden="true">⌖</span><span class="tab-label" data-i18n="tab.def">DEFENSA</span></button>
+      <button class="tab" data-tab="air" data-i18n-aria="tab.air" aria-label="AIRE"><span class="tab-glyph" aria-hidden="true">✈</span><span class="tab-label" data-i18n="tab.air">AIRE</span></button>
+      <button class="tab" data-tab="rad" data-i18n-aria="tab.rad" aria-label="RADARES"><span class="tab-glyph" aria-hidden="true">◉</span><span class="tab-label" data-i18n="tab.rad">RADARES</span><span class="tab-count"></span></button>
+      <button class="tabx" id="btn-restock" data-i18n-title="restock.title" data-i18n-aria="restock.title" title="Reabastecer todas las baterías [F]" aria-label="Reabastecer todas las baterías [F]"><span class="restock-icon" aria-hidden="true">↻</span><span class="restock-label" data-i18n="restock">REABAST.</span><span id="restock-cost"></span></button>
     </div>
     <div id="cards"></div>
   </aside>
