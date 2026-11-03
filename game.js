@@ -2829,21 +2829,22 @@ function edSave() {
 }
 // Motivo (clave de texto) por el que no se puede avanzar ni probar; null si se puede.
 function edBlock() { return String(ED.level.name || '').trim() ? null : 'ue.name.need'; }
-// ¿Está lat/lon dentro del encuadre del paso 1? (el mismo criterio para colocar, tocar países y exigir que todo quede dentro)
-function edInFrame(lat, lon) { const f = LVL.frameBox(ED.level.view, computeH()); return lon >= f[0] && lon <= f[2] && lat >= f[1] && lat <= f[3]; }
+// ¿Está lat/lon dentro del encuadre seguro? (el mismo criterio para colocar, tocar países y exigir que todo quede dentro)
+// Se mide a LVL.MIN_H, no a computeH(): así lo que está dentro en este dispositivo está dentro en todos.
+function edInFrame(lat, lon) { const f = LVL.frameBox(ED.level.view, LVL.MIN_H); return lon >= f[0] && lon <= f[2] && lat >= f[1] && lat <= f[3]; }
 const edOutside = () => ED.level.as.some(a => !edInFrame(a[1], a[2])) || ED.level.sites.some(q => !edInFrame(q[0], q[1]));
-// ¿Hay mar en el encuadre? Se memoriza junto al teatro (≈ 5–8 ms en el peor caso con span 14). null mientras no hay mapa mundial.
+// ¿Hay mar en el encuadre seguro? Se memoriza junto al teatro (≈ 5–8 ms en el peor caso con span 14). null mientras no hay mapa mundial.
 function edWater() { if (!window.C2_WORLD) return null; edTheater(); if (edTc.water === undefined) edTc.water = LVL.hasWater(edTc.T); return edTc.water; }
 // El DDG necesita mar y un puerto (true/false; null si aún no se sabe). Si deja de cumplirse, la partida lo ignora (userLevel).
 function edNaval() { if (!ED.level.as.some(a => a[0] === 'port')) return false; return edWater(); }
-const edDefs = () => ED.level.def.filter(d => d !== 'ship' || edNaval() !== false);   // defensas que de verdad estarán en la partida
+const edDefs = () => ED.level.def.filter(d => d !== 'ship' || edNaval() === true);   // defensas que de verdad estarán en la partida (sin mapa aún, el DDG no cuenta)
 // Requisito propio de cada paso para pulsar Siguiente. Paso 1: al menos un país propio y uno hostil dentro del encuadre.
 function edStepBlock(s) {
   if (s === 2) return !(ED.level.as.some(a => a[0] === 'capital') && ED.level.sites.length) ? 'ue.bases.need' : edOutside() ? 'ue.bases.outside' : null;   // paso 2: cuartel general y sitio, todo dentro del encuadre
   if (s === 3) return ED.level.waves.some(w => !(w.d || w.x || w.c || w.b)) ? 'ue.wave.empty' : null;   // paso 3: ninguna oleada vacía
   if (s === 4) return edDefs().length ? null : 'ue.def.need';   // paso 4: al menos una defensa
   if (s !== 1) return null;
-  const n = LVL.sidesInFrame(ED.level, window.C2_WORLD, computeH());
+  const n = LVL.sidesInFrame(ED.level, window.C2_WORLD, LVL.MIN_H);   // en el encuadre seguro
   return n.f && n.h ? null : 'ue.area.needSides';
 }
 // Probar exige los mínimos de todos los pasos (el del paso 1 solo se puede comprobar con el mapa mundial cargado).
@@ -2929,6 +2930,8 @@ function edMap(cv, W) {
     const fx = (cw - fw) / 2, fy = (ch - fh) / 2;
     c.fillStyle = 'rgba(2,5,8,.55)';
     c.fillRect(0, 0, cw, fy); c.fillRect(0, fy + fh, cw, ch - fy - fh); c.fillRect(0, fy, fx, fh); c.fillRect(fx + fw, fy, cw - fx - fw, fh);
+    const sh = Math.min(fh, fw * LVL.MIN_H / 1000), sy = ch / 2 - sh / 2;   // banda segura (alto MIN_H): lo único que se puede tocar
+    if (sh < fh) { c.fillStyle = 'rgba(2,5,8,.35)'; c.fillRect(fx, fy, fw, sy - fy); c.fillRect(fx, sy + sh, fw, fy + fh - sy - sh); c.save(); c.setLineDash([5, 4]); c.strokeStyle = 'rgba(255,190,80,.6)'; c.lineWidth = 1; c.strokeRect(fx, sy, fw, sh); c.restore(); }
     c.strokeStyle = 'rgba(255,190,80,.9)'; c.lineWidth = 2; c.strokeRect(fx, fy, fw, fh);
   };
   const draw = () => { if (!raf) raf = requestAnimationFrame(paint); };
@@ -3107,6 +3110,8 @@ function edBasesMap(cv) {
       for (const r of co.r) { r.forEach((q, i) => { const p = proj(q[1], q[0]); if (i) c.lineTo(X(p), Y(p)); else c.moveTo(X(p), Y(p)); }); c.closePath(); }
       c.fill(); c.stroke();
     }
+    const b0 = Math.max(0, (H - LVL.MIN_H) / 2) * s;   // fuera de la banda segura (alto MIN_H) no se coloca: se oscurece
+    if (b0 > 0) { c.fillStyle = 'rgba(2,5,8,.5)'; c.fillRect(ox, 0, 1000 * s, b0); c.fillRect(ox, H * s - b0, 1000 * s, b0); c.save(); c.setLineDash([5, 4]); c.strokeStyle = 'rgba(255,190,80,.6)'; c.lineWidth = 1; c.strokeRect(ox, b0, 1000 * s, H * s - 2 * b0); c.restore(); }
     c.textAlign = 'center'; c.textBaseline = 'middle';
     const sym = (p, glyph, col, lab) => {
       const m = 9, x = clamp(X(p), ox + m, ox + 1000 * s - m), y = clamp(Y(p), m, H * s - m);   // fuera del encuadre: en el borde, con aro discontinuo
@@ -3280,7 +3285,7 @@ function showEditor(key, step = 1) {
   const withWorld = go => { if (window.C2_WORLD) go(); else loadWorld().then(go, () => { if (hint.isConnected) say('ue.area.fail'); }); };   // el requisito del área necesita el mapa mundial
   $('[data-a=next]', o).onclick = () => {
     if (edBlock()) return refresh();
-    if (s === 1) withWorld(next); else next();
+    if (s === 1 || s === 4) withWorld(next); else next();   // paso 4: el DDG cuenta solo si se sabe que hay mar
   };
   // Probar: desde cualquier paso, con los mínimos de todos. Guarda la versión saneada (canónica) y juega exactamente esa,
   // para que una victoria tenga el mismo hash que lo guardado (markWon) y cualquier edición posterior lo cambie.

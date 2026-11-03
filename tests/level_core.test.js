@@ -137,6 +137,18 @@ const WORLD = { v: 1, c: [
 ] };
 const lvl = over => Object.assign(L.blankLevel(), { view: [40, -3, 6] }, over);
 
+test('MIN_H: safe frame inside every allowed height; hasWater only looks there', () => {
+  assert.equal(L.MIN_H, 1100);
+  for (const v of [[40, -3, 6], [60, 20, 14], [-30, 150, 3]]) {
+    const a = L.frameBox(v, L.MIN_H), b = L.frameBox(v, 1800);
+    assert.ok(a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3], 'contenido: ' + v);
+  }
+  // Tierra que cubre la banda segura de [40, 0, 6] (±2,53° de latitud) pero no la de REF_H (±3,45°): el mar de los bordes no cuenta
+  const land = (y0, y1) => ({ v: 1, c: [{ id: '010', b: [-10, y0, 10, y1], r: [sq(-10, y0, 10, y1)] }] });
+  assert.equal(L.hasWater(L.worldTheater({ view: [40, 0, 6], sides: {} }, land(37.4, 42.6), 1500)), false);
+  assert.equal(L.hasWater(L.worldTheater({ view: [40, 0, 6], sides: {} }, land(38.5, 41.5), 1500)), true);
+});
+
 test('theater keeps only nearby countries', () => {
   const ids = L.worldTheater(lvl(), WORLD, 1500).countries.map(c => c.n);
   assert.ok(ids.includes('001') && ids.includes('002'));

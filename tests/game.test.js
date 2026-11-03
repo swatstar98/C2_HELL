@@ -230,7 +230,7 @@ test('user levels list: received rows, share lock, edit copy', async () => {
 });
 test('editor: steps save, Test play goes back to the editor', async () => {
   const pg = await page('lang=en&nointro');
-  const r = await pg.evaluate(L => { const A = __C2; A.LVLS.put({ key: 'ke', origin: 'mine', level: L, wonHash: null, best: null }); A.showEditor('ke'); return document.querySelector('#overlay .ue-step').textContent; }, ulvl({ view: [40, -3.7, 12] }));   // todo dentro del encuadre (Probar lo exige)
+  const r = await pg.evaluate(L => { const A = __C2; A.LVLS.put({ key: 'ke', origin: 'mine', level: L, wonHash: null, best: null }); A.showEditor('ke'); return document.querySelector('#overlay .ue-step').textContent; }, ulvl({ view: [40, -3.7, 13] }));   // todo dentro del encuadre (Probar lo exige)
   assert.match(r, /1 \/ 4/);
   await pg.fill('#ue-name', 'Renamed'); await pg.click('#overlay [data-a=next]');
   assert.match(await pg.evaluate(() => document.querySelector('#overlay .ue-step').textContent), /2 \/ 4/);
@@ -485,8 +485,8 @@ test('source picker lists sites', async () => {
   noErrs(pg); await pg.context().close();
 });
 // ---- editor, paso 4: arsenal y bucle de prueba ----
-// ULVL con un encuadre algo mayor (span 12): todos sus activos, rampas y ambos bandos caben dentro con el alto de mapa de las pruebas
-const ulvlEd = o => ulvl(Object.assign({ view: [40, -3.7, 12] }, o));
+// ULVL con un encuadre algo mayor (span 13): todos sus activos, rampas y ambos bandos caben en el encuadre seguro (alto MIN_H)
+const ulvlEd = o => ulvl(Object.assign({ view: [40, -3.7, 13] }, o));
 const edHint = pg => pg.evaluate(() => document.getElementById('ue-hint').textContent);
 const edOpen = async (pg, L, step, key = 'kw') => {
   await pg.evaluate(({ L, step, key }) => { __C2.LVLS.put({ key, origin: 'mine', level: L, wonHash: null, best: null }); __C2.showEditor(key, step); }, { L, step, key });
@@ -540,7 +540,7 @@ test('test play gating explains the first missing item', async () => {
   const chk = async key => { const r = await why(key); assert.deepEqual([r.hint, r.user], [r.want, false], key); };
   await pg.waitForFunction(() => document.querySelector('#overlay [data-a=test]').getAttribute('aria-disabled') === 'true');
   await chk('ue.area.needSides');
-  await pg.evaluate(() => { const A = __C2; A.edTapLatLon(40, -3.7); A.edTapLatLon(35.2, -5.5); A.edTapLatLon(35.2, -5.5); });   // España propia, Marruecos hostil
+  await pg.evaluate(() => { const A = __C2; A.edSetView([38, -4, 10]); A.edTapLatLon(40, -3.7); A.edTapLatLon(35.2, -5.5); A.edTapLatLon(35.2, -5.5); });   // España propia, Marruecos hostil
   await chk('ue.bases.need');
   await pg.evaluate(() => { const A = __C2; A.edPlace('capital', 40.42, -3.7); A.edPlace('site', 36, -4); });
   await pg.evaluate(() => __C2.edWave(0, { d: 0 }));
@@ -549,7 +549,7 @@ test('test play gating explains the first missing item', async () => {
   await chk('ue.def.need');
   await pg.evaluate(() => { __C2.ED.level.def = ['gun']; __C2.edSetView([37, -9, 6]); });   // España y Marruecos siguen dentro; el cuartel general y la rampa quedan fuera
   await chk('ue.bases.outside');
-  await pg.evaluate(() => __C2.edSetView([40, -3.7, 10]));
+  await pg.evaluate(() => __C2.edSetView([38, -4, 10]));
   await pg.waitForFunction(() => document.querySelector('#overlay [data-a=test]').getAttribute('aria-disabled') === 'false');
   await testPlay(pg);
   noErrs(pg); await pg.context().close();
@@ -571,13 +571,25 @@ test('out-of-frame symbols: erase reaches them, Next and Test play wait', async 
   assert.match(await pg.evaluate(() => document.querySelector('#overlay .ue-step').textContent), /3 \/ 4/);
   noErrs(pg); await pg.context().close();
 });
+test('in-frame check is portable: inside at this screen height but outside the MIN_H frame is outside', async () => {
+  const pg = await page('lang=en&nointro'); await edBases(pg, { 724: 'f', 504: 'h' });
+  await pg.evaluate(() => { const A = __C2; A.edPlace('capital', 40.42, -3.7); A.edPlace('site', 36, -4); });
+  const r = await pg.evaluate(() => { const L = window.C2_LEVEL, v = __C2.ED.level.view, w = document.getElementById('mapwrap'), H = Math.min(1800, Math.max(1100, Math.round(1000 * w.clientHeight / w.clientWidth))), here = L.frameBox(v, H), safe = L.frameBox(v, L.MIN_H); return { here: 35.4 >= here[1], safe: 35.4 < safe[1], H }; });
+  assert.ok(r.here && r.safe, 'el punto de prueba está dentro aquí y fuera del encuadre seguro: ' + JSON.stringify(r));
+  assert.equal(await pg.evaluate(() => __C2.edPlace('site', 35.4, -3)), false, 'fuera de la banda segura no se coloca');
+  await pg.evaluate(() => { __C2.ED.level.sites.push([35.4, -3]); });   // como si se hubiera colocado en un móvil más alto
+  await pg.click('#overlay [data-a=next]');
+  assert.equal(await edHint(pg), await pg.evaluate(() => __C2.tr('ue.bases.outside')));
+  assert.match(await pg.evaluate(() => document.querySelector('#overlay .ue-step').textContent), /2 \/ 4/);
+  noErrs(pg); await pg.context().close();
+});
 test('test play then win unlocks share', async () => {
   const pg = await page('lang=en&nointro');
   await edOpen(pg, ulvlEd(), 4);
-  await pg.evaluate(() => { __C2.ED.level.view = [40, -3.7, 12.000001]; __C2.ED.dirty = true; });   // sin sanear: Probar guarda y juega la versión canónica
+  await pg.evaluate(() => { __C2.ED.level.view = [40, -3.7, 13.000001]; __C2.ED.dirty = true; });   // sin sanear: Probar guarda y juega la versión canónica
   await testPlay(pg);
   const canon = await pg.evaluate(() => { const L = window.C2_LEVEL, A = __C2, rec = A.LVLS.get('kw'); return { ed: L.hashLevel(A.ED.level) === L.hashLevel(rec.level), game: L.hashLevel(A.G.cfg.level) === L.hashLevel(rec.level), view: rec.level.view[2] }; });
-  assert.deepEqual(canon, { ed: true, game: true, view: 12 });
+  assert.deepEqual(canon, { ed: true, game: true, view: 13 });
   await pg.evaluate(() => __C2.endLevel(true));   // el camino real: endLevel marca el final y llama a endMode
   await pg.waitForSelector('#overlay [data-a=share]', { timeout: 15000 });
   assert.equal(await rowShare(pg), false, 'ganada: se puede compartir');

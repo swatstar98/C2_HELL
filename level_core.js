@@ -190,6 +190,9 @@
 
   // ---- Teatro (mapa) a partir del mundo generado ----
   const REF_H = 1500;   // alto de mapa de referencia (unidades de juego) para el encuadre; computeH() del juego da 1100..1800
+  // Alto mínimo de mapa (computeH() nunca baja de aquí): el encuadre a MIN_H cabe dentro del de cualquier alto permitido,
+  // así que lo que está dentro a MIN_H lo ve todo dispositivo. El editor exige que bases, rampas, bandos y mar estén ahí.
+  const MIN_H = 1100;
   const LAT_MAX = 72;   // el encuadre nunca pasa de ±72° de latitud
 
   // Semialtura en grados de latitud del encuadre: (H/2)/ky, con ky = kx/cos(lat), kx = 1000/span.
@@ -339,9 +342,9 @@
     return false;
   }
 
-  // ¿Hay agua en alguna celda de una rejilla 12×12 sobre el encuadre?
+  // ¿Hay agua en alguna celda de una rejilla 12×12 sobre el encuadre seguro (alto MIN_H: el mar que ve todo dispositivo)?
   function hasWater(T) {
-    const hl = halfLat(T.latC, T.lonSpan, REF_H), hw = T.lonSpan / 2;
+    const hl = halfLat(T.latC, T.lonSpan, MIN_H), hw = T.lonSpan / 2;
     for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) {
       const lat = T.latC - hl + (2 * hl) * (i + 0.5) / 12, lon = T.lonC - hw + (2 * hw) * (j + 0.5) / 12;
       if (pointSide(T, lat, lon) === null) return true;
@@ -437,7 +440,7 @@
     return { list, get, put, remove, duplicate, importLevel, editCopy, markWon, canShare, recordBest };
   }
 
-  const api = { LIMITS, DEFS, FLEET, blankLevel, validateLevel, canon, hashLevel, encodeLevel, decodeLevel, clampView, worldTheater, pointSide, countryAt, frameBox, sidesInFrame, unwrapRing, isCoast, hasWater, makeStore };
+  const api = { LIMITS, DEFS, FLEET, MIN_H, blankLevel, validateLevel, canon, hashLevel, encodeLevel, decodeLevel, clampView, worldTheater, pointSide, countryAt, frameBox, sidesInFrame, unwrapRing, isCoast, hasWater, makeStore };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.C2_LEVEL = api;
 })();
