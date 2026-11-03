@@ -2,6 +2,15 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El número de versión (`1.0.N`) lo sube solo el empaquetado (`npm run aab`); ver `tools/version.js`.
 
+## [Sin publicar] · 3-nov-2026
+### Añadido
+- Editor de niveles de jugador (gratis y sin conexión): 4 pasos (zona, bases y objetivo, oleadas, arsenal), prueba en cualquier momento, mejor resultado local y compartir por código de texto o QR. Los niveles no dan recompensas. Mundo completo en `maps_world.js` (`npm run world`), cargado solo al usarlo.
+- Lint: `level_core.js` con su propia configuración.
+
+### Pendiente (fase posterior)
+- Abrir enlaces y archivos `.c2l` con un toque, compartir archivos reales y escanear QR con la cámara.
+- Verificar en dispositivo: flujo completo en modo avión y tiempo de arranque en frío.
+
 ## [Sin publicar] · 13-oct-2026
 ### Añadido
 - Código de canje en la Tienda: desbloquea el juego completo y las campañas históricas en el dispositivo (para la revisión de Google Play). Solo se guarda su hash SHA-256.

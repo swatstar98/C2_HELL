@@ -20,7 +20,6 @@
   const ASSET_TYPES = ['capital', 'airbase', 'port'];
   const DEFS = ['gun', 'shorad', 'mrad', 'bmd', 'laser', 'ship', 'radar'];
   const FLEET = ['f16', 'f15e', 'e2', 'ah64', 'tanker', 'mq9'];
-  const GOALS = ['survive', 'keep', 'evac', 'strike', 'ace'];
   const CODE_PREFIX = 'C2L1.';
   const SIDE_ID = /^([0-9]{3}|x-[a-z0-9-]+)$/;
 

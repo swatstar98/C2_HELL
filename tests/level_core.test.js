@@ -21,6 +21,7 @@ test('validate clamps and drops junk', () => {
   assert.equal(lv.waves[0].d, 0);
   assert.ok(!('extra' in lv));
   assert.equal(lv.name.length, 40);
+  // eslint-disable-next-line no-control-regex
   assert.ok(!/[\u0000-\u001f\u007f]/.test(lv.name));
 });
 
