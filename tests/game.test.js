@@ -695,6 +695,107 @@ test('qr renders', async () => {
   assert.deepEqual(px, { k: true, w: true }, 'módulos negros sobre blanco');
   noErrs(pg); await pg.context().close();
 });
+// ---- revisión final ----
+test('editor saves the canonical level: Back → play from list → win unlocks share', async () => {
+  const pg = await page('lang=en&nointro');
+  await edOpen(pg, ulvlEd(), 1);
+  await pg.fill('#overlay #ue-name', 'Spaced name ');
+  await pg.click('#overlay [data-a=brief]');
+  await pg.fill('#overlay #ue-brief', 'line1\nline2');
+  await pg.click('#overlay [data-a=back]');   // paso 1: Atrás vuelve a la lista guardando
+  await pg.waitForSelector('#overlay .ue-row[data-key=kw]');
+  const saved = (await ueRecs(pg)).find(r => r.key === 'kw').level;
+  assert.deepEqual([saved.name, saved.brief], ['Spaced name', 'line1 line2'], 'se guarda la versión canónica');
+  await pg.click('#overlay .ue-row[data-key=kw] [data-r=play]');
+  await pg.waitForFunction(() => __C2.G && __C2.G.mode === 'user');
+  await pg.evaluate(() => { __C2.G.demo = false; __C2.endLevel(true); });
+  await pg.waitForSelector('#overlay [data-a=share]', { timeout: 15000 });
+  assert.equal(await rowShare(pg), false, 'ganada desde la lista: se puede compartir');
+  assert.equal(await pg.evaluate(() => __C2.LVLS.canShare(__C2.LVLS.get('kw'))), true);
+  noErrs(pg); await pg.context().close();
+});
+test('Share uses the native @capacitor/share plugin in the app (level code and save export)', async () => {
+  const pg = await page('lang=en&nointro');
+  await pg.evaluate(L => { __C2.LVLS.put({ key: 'ks', origin: 'recv', level: L, wonHash: null, best: null }); __C2.showUserLevels('recv'); }, ulvl());
+  await pg.click('#overlay .ue-row [data-r=share]');
+  await pg.waitForSelector('#overlay #ue-code');
+  const code = await pg.$eval('#overlay #ue-code', t => t.value);
+  await pg.evaluate(() => { window.Capacitor = { isNativePlatform: () => true, Plugins: { Share: { share: async o => (window.__shared = o) } } }; });
+  await pg.click('#overlay [data-a=share]');
+  await pg.waitForFunction(() => window.__shared);
+  const s = await pg.evaluate(() => window.__shared);
+  assert.equal(s.title, 'C2 HELL'); assert.ok(s.text.includes(code), 'el texto lleva el código');
+  await pg.evaluate(() => { window.__shared = null; __C2.showSaveTools(() => {}); });
+  await pg.click('#overlay [data-a=share]');
+  await pg.waitForFunction(() => window.__shared);
+  assert.match(await pg.evaluate(() => window.__shared.text), /^C2H1\./);
+  noErrs(pg); await pg.context().close();
+});
+test('user level: Evacuate is winnable in a short level (T follows the last wave)', async () => {
+  const pg = await page('lang=en&nointro');
+  const r = await pg.evaluate(async L => {
+    const A = __C2; A.LVLS.put({ key: 'kv', origin: 'mine', level: L, wonHash: null, best: null });
+    await A.startUserLevel(L, { key: 'kv' }); const G = A.G; G.demo = false; A.startOps(1);
+    let i = 0, pAtEnd = null;
+    while (!G.over && i++ < 20000) { A.step(1 / 20); G.threats.forEach(t => { t.alive = false; }); if (G.over) pAtEnd = G.goal.p; }   // sin impactos: la partida acaba lo antes posible
+    return { T: G.goal.T, last: L.waves[L.waves.length - 1].t, over: G.over, fail: G.goalFail, pAtEnd, t: Math.round(G.t), win: A.LVLS.get('kv').best.win };
+  }, ulvl({ goal: { t: 'evac', a: 0 }, waves: [10, 60, 110].map((t, i) => ({ t, d: 4 + 2 * i, x: 0, c: 0, b: 0, s: -1, st: 0 })) }));   // las 3 oleadas por defecto del editor
+  assert.ok(r.T <= r.last + 40 && r.T >= 60, JSON.stringify(r));
+  assert.deepEqual([r.over, r.fail, r.pAtEnd >= 100, r.win], [true, null, true, true], JSON.stringify(r));
+  noErrs(pg); await pg.context().close();
+});
+test('editor: Strike / Ace without an airbase warns that they need aircraft', async () => {
+  const pg = await page('lang=en&nointro');
+  await edOpen(pg, ulvlEd({ as: [['capital', 40.42, -3.7]], goal: { t: 'strike', n: 1 } }), 2);
+  await pg.waitForFunction(() => document.querySelector('#overlay #ue-cv2') && !document.querySelector('#overlay .ue-map-msg'));
+  const need = await pg.evaluate(() => __C2.tr('ue.goal.needAir'));
+  assert.equal(await pg.evaluate(() => { const e = document.getElementById('ue-needair'); return e && e.textContent; }), need);
+  await pg.click('#overlay [data-goal=ace]');
+  assert.equal(await pg.evaluate(() => !!document.getElementById('ue-needair')), true, 'As también');
+  assert.equal(await pg.evaluate(() => __C2.edPlace('airbase', 41.6, -0.9)), true);
+  assert.equal(await pg.evaluate(() => !!document.getElementById('ue-needair')), false, 'con base aérea desaparece');
+  await pg.click('#overlay [data-goal=survive]');
+  await pg.evaluate(() => __C2.edPlace('erase', 41.6, -0.9));
+  assert.equal(await pg.evaluate(() => !!document.getElementById('ue-needair')), false, 'Sobrevivir no lo necesita');
+  noErrs(pg); await pg.context().close();
+});
+test('user level: HUD level shows a dash, not 99', async () => {
+  const pg = await page('lang=en&nointro');
+  const r = await pg.evaluate(async L => { const A = __C2; await A.startUserLevel(L, {}); A.G.demo = false; A.startOps(1); A.step(1 / 20); return document.getElementById('s-level').textContent; }, ulvl());
+  assert.equal(r, '—');
+  noErrs(pg); await pg.context().close();
+});
+test('list and import preview render hostile author / basedOn literally', async () => {
+  const pg = await page('lang=en&nointro');
+  const X = '<img src onerror=x>', B = '<svg onload="window.__xss=2">';   // el autor cabe en 20 caracteres (LIMITS.author)
+  const H = ulvl({ author: X, basedOn: B });
+  await pg.evaluate(L => { __C2.LVLS.put({ key: 'kx', origin: 'mine', level: L, wonHash: null, best: null }); __C2.LVLS.put({ key: 'ky', origin: 'recv', level: L, wonHash: null, best: null }); }, H);
+  for (const tab of ['mine', 'recv']) {
+    const r = await pg.evaluate(t => { __C2.showUserLevels(t); const row = document.querySelector('#overlay .ue-row'); return { tags: row.querySelectorAll('img,svg').length, txt: row.textContent }; }, tab);
+    assert.equal(r.tags, 0, tab); assert.ok(r.txt.includes(X) && r.txt.includes(B), tab + ': autor y «basado en» literales');
+  }
+  const code = await pg.evaluate(L => window.C2_LEVEL.encodeLevel(L), H);
+  await pg.evaluate(() => __C2.showImportLevel());
+  await impRead(pg, code);
+  await pg.waitForSelector('#overlay .ue-card');
+  const prev = await pg.evaluate(() => { const c = document.querySelector('#overlay .ue-card'); return { tags: c.querySelectorAll('img,svg').length, meta: c.querySelector('.ue-pmeta').textContent, based: c.querySelector('.ue-pbased').textContent }; });
+  assert.equal(prev.tags, 0); assert.ok(prev.meta.includes(X) && prev.based.includes(B));
+  await pg.waitForTimeout(300);
+  assert.equal(await pg.evaluate(() => window.__xss), undefined);
+  noErrs(pg); await pg.context().close();
+});
+test('without deflate-raw, share and import say the browser is unsupported', async () => {
+  const pg = await page('lang=en&nointro', { init: () => { delete window.CompressionStream; delete window.DecompressionStream; } });
+  const msg = await pg.evaluate(() => __C2.tr('ue.err.unsupported'));
+  await pg.evaluate(L => { __C2.LVLS.put({ key: 'ku', origin: 'recv', level: L, wonHash: null, best: null }); __C2.showUserLevels('recv'); }, ulvl());
+  await pg.click('#overlay .ue-row [data-r=share]');
+  await pg.waitForFunction(t => { const m = document.getElementById('ue-smsg'); return m && m.textContent === t; }, msg);
+  await pg.click('#overlay [data-a=back]');
+  await pg.click('#overlay [data-a=imp]');
+  await impRead(pg, 'C2L1.AAAA');
+  await pg.waitForFunction(t => document.getElementById('ue-imsg').textContent === t, msg);
+  noErrs(pg); await pg.context().close();
+});
 
 // ---- tienda ----
 test('tienda: apagada (todo abierto), simulada (bloqueos y compras) y real con facturación falsa', async () => {
