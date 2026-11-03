@@ -205,6 +205,8 @@ I18N.add('de', {
   "ue.imp.map": "Karte des Levelgebiets",
   "ue.err.bad": "Das ist kein gültiger Level-Code.",
   "ue.err.newer": "Dieses Level wurde mit einer neueren Version von C2 HELL erstellt. Aktualisiere das Spiel, um es zu spielen.",
+  "ue.err.unsupported": "Dieser Browser kann keine Level-Codes erstellen oder lesen. Aktualisiere ihn oder nutze die C2-HELL-App.",
+  "ue.goal.needAir": "Angriff und Ass brauchen Flugzeuge: Platziere eine Luftwaffenbasis.",
   "pl.MORÓN": "MORÓN",
   "pl.MCARTHUR R.": "MCARTHUR R.",
   "pl.ROMA": "ROM",

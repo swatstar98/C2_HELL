@@ -232,6 +232,8 @@ I18N.add('en', {
   "ue.imp.map": "Map of the level area",
   "ue.err.bad": "That is not a valid level code.",
   "ue.err.newer": "This level was made with a newer version of C2 HELL. Update the game to play it.",
+  "ue.err.unsupported": "This browser can't create or read level codes. Update it or use the C2 HELL app.",
+  "ue.goal.needAir": "Strike and Ace need aircraft: place an airbase.",
   "pl.MORÓN": "MORON",
   "pl.ROMA": "ROME",
   "pl.MCARTHUR R.": "MCARTHUR R.",

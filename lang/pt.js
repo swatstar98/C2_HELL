@@ -205,6 +205,8 @@ I18N.add('pt', {
   "ue.imp.map": "Mapa da área do nível",
   "ue.err.bad": "Este não é um código de nível válido.",
   "ue.err.newer": "Este nível foi criado com uma versão mais recente de C2 HELL. Atualize o jogo para o jogar.",
+  "ue.err.unsupported": "Este navegador não consegue criar nem ler códigos de nível. Atualize-o ou utilize a aplicação C2 HELL.",
+  "ue.goal.needAir": "Atacar e Ás precisam de aviões: coloque uma base aérea.",
   "pl.MORÓN": "MORÓN",
   "pl.MCARTHUR R.": "MCARTHUR R.",
   "pl.ROMA": "ROMA",

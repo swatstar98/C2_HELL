@@ -205,6 +205,8 @@ I18N.add('fr', {
   "ue.imp.map": "Carte de la zone du niveau",
   "ue.err.bad": "Ce n’est pas un code de niveau valide.",
   "ue.err.newer": "Ce niveau a été créé avec une version plus récente de C2 HELL. Mettez le jeu à jour pour y jouer.",
+  "ue.err.unsupported": "Ce navigateur ne peut ni créer ni lire les codes de niveau. Mettez-le à jour ou utilisez l’application C2 HELL.",
+  "ue.goal.needAir": "Frapper et As exigent des avions : placez une base aérienne.",
   "pl.MORÓN": "MORON",
   "pl.MCARTHUR R.": "MCARTHUR R.",
   "pl.ROMA": "ROME",
