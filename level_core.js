@@ -28,7 +28,9 @@
   const int = (x, lo, hi, d) => clamp(Math.round(num(x, d)), lo, hi);
   const r2 = x => Math.round(x * 100) / 100;
   const bad = c => c < 32 || (c >= 127 && c <= 159) || c === 8232 || c === 8233;
-  const str = (x, max) => Array.from(typeof x === 'string' ? x : '').filter(ch => !bad(ch.charCodeAt(0))).join('').trim().slice(0, max);
+  // Saltos de línea y tabuladores pasan a un espacio; se corta por puntos de código (nunca medio emoji) y DESPUÉS se recorta:
+  // así validateLevel(validateLevel(x)) === validateLevel(x) y lo guardado tiene el mismo hash que lo que se juega.
+  const str = (x, max) => Array.from((typeof x === 'string' ? x : '').replace(/[\r\n\t]+/g, ' ')).filter(ch => !bad(ch.charCodeAt(0))).slice(0, max).join('').trim();
   const isObj = x => x && typeof x === 'object' && !Array.isArray(x);
 
   function blankLevel() {
@@ -167,18 +169,34 @@
     return out;
   }
 
+  // Flujo deflate-raw nativo, o null si el navegador no lo tiene (WebView antiguo): compartir/importar no es posible ahí.
+  function zip(inflate) {
+    const C = inflate ? (typeof DecompressionStream !== 'undefined' ? DecompressionStream : null) : (typeof CompressionStream !== 'undefined' ? CompressionStream : null);
+    if (!C) return null;
+    try { return new C('deflate-raw'); } catch (e) { return null; }
+  }
+  const unsupported = () => Object.assign(new Error('unsupported'), { err: 'unsupported' });
+
+  // Rechaza con un Error con err === 'unsupported' si no hay deflate-raw.
   async function encodeLevel(level) {
+    const z = zip(false);
+    if (!z) throw unsupported();
     const bytes = new TextEncoder().encode(JSON.stringify(level));
-    return CODE_PREFIX + b64u(await pipe(bytes, new CompressionStream('deflate-raw')));
+    return CODE_PREFIX + b64u(await pipe(bytes, z));
   }
 
+  // { ok:true, level } | { ok:false, err:'bad'|'newer'|'unsupported' }
   async function decodeLevel(text) {
     const bad = { ok: false, err: 'bad' };
-    const m = typeof text === 'string' && /C2L1\.[A-Za-z0-9_-]+/.exec(text);
-    if (!m || m[0].length > LIMITS.maxCode) return bad;
+    const m = typeof text === 'string' && /C2L(\d+)\.[A-Za-z0-9_-]+/.exec(text);
+    if (!m) return bad;
+    if (+m[1] > 1) return { ok: false, err: 'newer' };   // código de una versión más nueva: se sabe sin descomprimir
+    if (m[1] !== '1' || m[0].length > LIMITS.maxCode) return bad;
+    const z = zip(true);
+    if (!z) return { ok: false, err: 'unsupported' };
     let raw;
     try {
-      const bytes = await pipe(unb64u(m[0].slice(CODE_PREFIX.length)), new DecompressionStream('deflate-raw'), LIMITS.maxJson);
+      const bytes = await pipe(unb64u(m[0].slice(CODE_PREFIX.length)), z, LIMITS.maxJson);
       raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     } catch (e) { return bad; }
     if (!isObj(raw)) return bad;
@@ -243,10 +261,36 @@
     if (UNW) UNW.set(r, u);
     return u;
   }
-  // inPoly que respeta el antimeridiano: un anillo desenrollado se prueba también con lon ± 360.
+  // [minLon, maxLon] de un anillo (cacheado).
+  const EXT = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  function lonExt(r) {
+    let e = EXT && EXT.get(r);
+    if (e) return e;
+    e = [Infinity, -Infinity];
+    for (const p of r) { if (p[0] < e[0]) e[0] = p[0]; if (p[0] > e[1]) e[1] = p[0]; }
+    if (EXT) EXT.set(r, e);
+    return e;
+  }
+  // inPoly que respeta el antimeridiano: un anillo que asoma más allá de ±180 (desenrollado o desplazado 360°)
+  // se prueba también con lon ± 360.
   function ringHas(r, lon, lat) {
     const u = unwrapRing(r);
-    return inPoly(u, lon, lat) || (u !== r && (inPoly(u, lon + 360, lat) || inPoly(u, lon - 360, lat)));
+    if (inPoly(u, lon, lat)) return true;
+    const e = lonExt(u);
+    return (e[1] > 180 && inPoly(u, lon + 360, lat)) || (e[0] < -180 && inPoly(u, lon - 360, lat));
+  }
+  // Anillos del teatro: desenrollados (sin aristas de más de 180°, que el juego pintaría de lado a lado y que romperían
+  // su onLand por paridad) y desplazados k·360° para quedar lo más cerca posible de lonC; si la copia a ±360° también
+  // cae en el encuadre ampliado [f0, f1], se añade (p. ej. Chukotka vista desde Alaska).
+  function theaterRings(rings, lonC, f0, f1) {
+    const out = [];
+    const shift = (u, d) => d ? u.map(p => [p[0] + d, p[1]]) : u;
+    for (const r of rings) {
+      const u = unwrapRing(r), e = lonExt(u), k = Math.round((lonC - (e[0] + e[1]) / 2) / 360);
+      out.push(shift(u, k * 360));
+      for (const j of [k - 1, k + 1]) if (e[1] + j * 360 >= f0 && e[0] + j * 360 <= f1) out.push(shift(u, j * 360));
+    }
+    return out;
   }
 
   // Objeto que acepta loadTheater() del juego. `H` (alto del mapa) solo sirve para decidir qué países
@@ -266,7 +310,7 @@
       if (!b || b[2] < f[0] || b[0] > f[2] || b[3] < f[1] || b[1] > f[3]) continue;
       let ar = 0;
       for (const r of c.r) ar += ringArea(unwrapRing(r));
-      countries.push({ n: c.id, es: '', s: sides[c.id] || 'n', r: c.r, b, ar });
+      countries.push({ n: c.id, es: '', s: sides[c.id] || 'n', r: theaterRings(c.r, lonC, f[0], f[2]), b, ar });
     }
     return {
       id: 'user', real: false, latC, lonC, lonSpan: span, kx, ky, countries,
@@ -362,17 +406,22 @@
     const clone = o => JSON.parse(JSON.stringify(o));
     const newKey = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
+    // Si hay datos que no se pueden leer como almacén v1 (corruptos, o de una versión más nueva del juego tras volver a una
+    // anterior), el almacén queda en solo lectura: la lista sale vacía y nada se escribe encima (no se pierden niveles).
+    let ro = false;
     function load() {
+      ro = false;
       if (!storage) return mem.slice();
       try {
         const raw = storage.getItem(STORE_KEY);
         if (!raw) return [];
         const o = JSON.parse(raw);
-        if (!o || o.v !== 1 || !Array.isArray(o.recs)) return [];
+        if (!o || o.v !== 1 || !Array.isArray(o.recs)) { ro = true; return []; }
         return o.recs.filter(r => r && typeof r.key === 'string' && r.level && (r.origin === 'mine' || r.origin === 'recv'));
-      } catch (e) { return []; }
+      } catch (e) { ro = true; return []; }
     }
-    function save(recs) {
+    function save(recs) {   // llamar siempre justo después de load(), que decide `ro`
+      if (ro) return false;
       if (!storage) { mem = recs; return true; }
       try { storage.setItem(STORE_KEY, JSON.stringify({ v: 1, recs })); return true; } catch (e) { return false; }
     }
@@ -393,7 +442,7 @@
       const recs = load().sort((a, b) => (b.updated || 0) - (a.updated || 0));
       return { mine: recs.filter(r => r.origin === 'mine'), recv: recs.filter(r => r.origin === 'recv') };
     }
-    function remove(key) { save(load().filter(r => r.key !== key)); }
+    function remove(key) { return save(load().filter(r => r.key !== key)); }
     function fresh(origin, level) {
       return { key: newKey(), origin, level: clone(level), wonHash: null, best: null, updated: Date.now() };
     }

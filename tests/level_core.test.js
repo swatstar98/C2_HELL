@@ -333,3 +333,92 @@ test('store: corrupt storage', () => {
   st.setItem('c2hell.levels', '{"v":1,"recs":"x"}');
   assert.deepEqual(s.list(), { mine: [], recv: [] });
 });
+
+// ---- Revisión final ----
+test('validateLevel is idempotent (code-point slice, then trim); newlines become spaces', () => {
+  const e = '\u{1F680}';
+  const cases = [
+    base({ name: 'x'.repeat(39) + e + 'tail', brief: 'line1\nline2', author: ' Ana  ' }),
+    base({ name: 'y'.repeat(38) + ' ' + e, brief: 'a\r\nb\tc', author: 'z'.repeat(19) + ' q' }),
+    base({ name: 'w'.repeat(39) + ' w', brief: ' \n lead', basedOn: 'v'.repeat(39) + e + e })
+  ];
+  for (const raw of cases) {
+    const a = L.validateLevel(raw), b = L.validateLevel(a);
+    assert.deepEqual(b, a);
+    assert.equal(L.hashLevel(b), L.hashLevel(a));
+    assert.ok(Array.from(a.name).length <= 40 && a.name === a.name.trim());
+  }
+  assert.equal(L.validateLevel(cases[0]).name, 'x'.repeat(39) + e, 'el emoji entero en el límite');
+  assert.equal(L.validateLevel(cases[0]).brief, 'line1 line2');
+  assert.equal(L.validateLevel(cases[1]).brief, 'a b c');
+  assert.equal(L.validateLevel(cases[0]).author, 'Ana');
+});
+
+test('decode reports newer prefix before decoding', async () => {
+  assert.deepEqual(await L.decodeLevel('C2L2.AAAA'), { ok: false, err: 'newer' });
+  assert.deepEqual(await L.decodeLevel('see C2L17.zz_- here'), { ok: false, err: 'newer' });
+  assert.deepEqual(await L.decodeLevel('C2L0.AAAA'), { ok: false, err: 'bad' });
+  assert.equal((await L.decodeLevel(await L.encodeLevel(base()))).ok, true);
+});
+
+test('missing CompressionStream / deflate-raw fails cleanly as unsupported', async () => {
+  const code = await L.encodeLevel(base());
+  const CS = globalThis.CompressionStream, DS = globalThis.DecompressionStream;
+  try {
+    delete globalThis.CompressionStream; delete globalThis.DecompressionStream;
+    assert.deepEqual(await L.decodeLevel(code), { ok: false, err: 'unsupported' });
+    await assert.rejects(L.encodeLevel(base()), e => e.err === 'unsupported');
+    globalThis.CompressionStream = class { constructor(f) { if (f === 'deflate-raw') throw new TypeError('fmt'); } };
+    globalThis.DecompressionStream = class { constructor(f) { if (f === 'deflate-raw') throw new TypeError('fmt'); } };
+    assert.deepEqual(await L.decodeLevel(code), { ok: false, err: 'unsupported' });
+    await assert.rejects(L.encodeLevel(base()), e => e.err === 'unsupported');
+  } finally { globalThis.CompressionStream = CS; globalThis.DecompressionStream = DS; }
+  assert.equal((await L.decodeLevel(code)).ok, true);
+});
+
+test('store: unreadable or newer data is read-only (never overwritten)', () => {
+  for (const raw of ['{', '{"v":2,"recs":[]}', '{"v":1,"recs":"x"}', '[1]']) {
+    const st = memStore(); st.setItem('c2hell.levels', raw);
+    const s = L.makeStore(st);
+    assert.deepEqual(s.list(), { mine: [], recv: [] });
+    assert.equal(s.put({ key: 'a', origin: 'mine', level: base(), wonHash: null, best: null }), false);
+    assert.equal(s.importLevel(base()), null);
+    assert.equal(s.remove('a'), false);
+    assert.equal(st.getItem('c2hell.levels'), raw, 'intacto: ' + raw);
+  }
+  const ok = L.makeStore(memStore());
+  assert.equal(ok.put({ key: 'a', origin: 'mine', level: base(), wonHash: null, best: null }), true);
+  assert.equal(ok.remove('a'), true);
+});
+
+// Mapa mundial real: ningún anillo del teatro cruza el mapa (Rusia a ~69° y ~65° N, Fiyi a ~16,5° S)
+test('theater rings never jump across the antimeridian (real world map)', () => {
+  const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path'), ctx = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'maps_world.js'), 'utf8'), ctx);
+  const W = ctx.window.C2_WORLD;
+  const inPoly = (poly, x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+  const onLand = (T, lat, lon) => T.countries.some(c => c.r.some(r => inPoly(r, lon, lat)));   // como onLand del juego (anillos tal cual)
+  for (const v of [[67, 25, 10], [67, -150, 10], [-17, 30, 10], [65, 175, 10], [-17, 178, 6], [66, -172, 6]]) {
+    const T = L.worldTheater({ view: v, sides: {} }, W, 1500);
+    for (const c of T.countries) for (const r of c.r) for (let i = 0; i < r.length; i++) {
+      const p = r[i], q = r[(i + 1) % r.length];
+      assert.ok(Math.abs(p[0] - q[0]) <= 180, 'arista de ' + c.n + ' en ' + v);
+    }
+  }
+  const T = L.worldTheater({ view: [67, 25, 10], sides: { 643: 'h' } }, W, 1500);
+  assert.equal(L.pointSide(T, 67, 5), null, 'mar de Noruega');
+  assert.equal(onLand(T, 67, 5), false, 'mar de Noruega (onLand)');
+  assert.equal(onLand(T, 65.5, 0), false);
+  assert.equal(L.pointSide(T, 67, 35), 'h', 'Rusia (Carelia)');
+  const F = L.worldTheater({ view: [-17, 30, 10], sides: {} }, W, 1500);
+  assert.equal(onLand(F, -16.52, 42), false, 'canal de Mozambique en la banda de Fiyi');
+  assert.equal(onLand(F, -16.52, 5), false, 'Atlántico en la banda de Fiyi');
+  assert.equal(L.pointSide(F, -16.52, 42), null);
+  // Cerca del antimeridiano: Chukotka sigue siendo Rusia a los dos lados
+  const R = L.worldTheater({ view: [66, 175, 10], sides: { 643: 'h' } }, W, 1500);
+  assert.equal(L.pointSide(R, 66.5, 178), 'h');
+  assert.ok(R.countries.find(c => c.n === '643').r.some(r => r.some(p => p[0] > 180)), 'Chukotka continúa más allá de 180°');
+  const A = L.worldTheater({ view: [65, -172, 6], sides: { 643: 'h' } }, W, 1500);
+  assert.equal(L.pointSide(A, 66, -174), 'h', 'Chukotka vista desde el lado americano');
+  assert.equal(onLand(A, 66, -174), true);
+});
