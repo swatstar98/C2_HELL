@@ -14,7 +14,8 @@ test('todos los .js del juego compilan', () => {
 // Si se regenera a propósito (npm run world, world-atlas fijado en package.json), actualizar esta constante a la vez.
 const MAPS_WORLD_SHA256 = 'fac429d6e6d9dc26ada047bf5bd0c7d19af6af2ae4d723fdf5031cb4b58e89d3';
 test('maps_world.js fijado (sha256) y world-atlas con versión exacta', () => {
-  const h = require('crypto').createHash('sha256').update(fs.readFileSync(path.join(root, 'maps_world.js'))).digest('hex');
+  const src = fs.readFileSync(path.join(root, 'maps_world.js'), 'utf8').replace(/\r\n/g, '\n');   // core.autocrlf en Windows convierte el salto final
+  const h = require('crypto').createHash('sha256').update(src).digest('hex');
   assert.equal(h, MAPS_WORLD_SHA256);
   assert.match(JSON.parse(rd('package.json')).devDependencies['world-atlas'], /^\d+\.\d+\.\d+$/);
 });
