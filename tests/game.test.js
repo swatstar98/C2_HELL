@@ -412,6 +412,79 @@ test('rendimiento: lógica de simulación en una oleada pesada dentro de presupu
   assert.ok(r.med < lim, 'mediana ' + r.med.toFixed(2) + ' ms ≥ presupuesto ' + lim + ' ms'); noErrs(pg); await pg.context().close();
 });
 
+// ---- editor, paso 3: oleadas ----
+const edWaves = async pg => { await pg.evaluate(() => { __C2.showEditor(); __C2.showEditor(__C2.ED.key, 3); }); };
+test('default waves', async () => {
+  const pg = await page('lang=en&nointro'); await edWaves(pg);
+  assert.deepEqual(await pg.evaluate(() => __C2.ED.level.waves.map(w => [w.t, w.d])), [[10, 4], [60, 6], [110, 8]]);
+  assert.equal(await pg.evaluate(() => document.querySelectorAll('#overlay .ue-bar').length), 3);
+  noErrs(pg); await pg.context().close();
+});
+test('retime re-sorts and keeps selection', async () => {
+  const pg = await page('lang=en&nointro'); await edWaves(pg);
+  await pg.click('#overlay .ue-bar[data-i="0"]');
+  await pg.evaluate(() => __C2.edWave(0, { t: 80 }));
+  let r = await pg.evaluate(() => ({ t: __C2.ED.level.waves.map(w => w.t), wi: __C2.ED.wi, sel: [...document.querySelectorAll('#overlay .ue-bar')].findIndex(b => b.classList.contains('sel')) }));
+  assert.deepEqual(r, { t: [60, 80, 110], wi: 1, sel: 1 });
+  await pg.click('#overlay [data-st=t][data-d="1"]');   // paso de 10 s sobre la oleada seleccionada
+  r = await pg.evaluate(() => ({ t: __C2.ED.level.waves.map(w => w.t), wi: __C2.ED.wi }));
+  assert.deepEqual(r, { t: [60, 90, 110], wi: 1 });
+  await pg.click('#overlay [data-st=t][data-d="1"]'); await pg.click('#overlay [data-st=t][data-d="1"]');
+  assert.deepEqual(await pg.evaluate(() => [__C2.ED.level.waves.map(w => w.t), __C2.ED.wi]), [[60, 110, 110], 1]);
+  await pg.click('#overlay [data-st=d][data-d="1"]');
+  assert.equal(await pg.evaluate(() => __C2.ED.level.waves[1].d), 5, 'el stepper edita las unidades de la oleada seleccionada');
+  assert.equal(await pg.evaluate(() => __C2.ED.dirty), true);
+  noErrs(pg); await pg.context().close();
+});
+test('wave buttons add duplicate delete', async () => {
+  const pg = await page('lang=en&nointro'); await edWaves(pg);
+  await pg.click('#overlay [data-w=add]');
+  assert.deepEqual(await pg.evaluate(() => [__C2.ED.level.waves.length, __C2.ED.level.waves[3].t, __C2.ED.level.waves[3].d, __C2.ED.wi]), [4, 140, 8, 3]);
+  await pg.click('#overlay [data-w=dup]');
+  assert.equal(await pg.evaluate(() => __C2.ED.level.waves.length), 5);
+  await pg.click('#overlay [data-w=del]'); await pg.click('#overlay [data-w=del]'); await pg.click('#overlay [data-w=del]'); await pg.click('#overlay [data-w=del]');
+  assert.equal(await pg.evaluate(() => __C2.ED.level.waves.length), 1);
+  assert.equal(await pg.evaluate(() => document.querySelector('#overlay [data-w=del]').disabled), true, 'la última no se borra');
+  noErrs(pg); await pg.context().close();
+});
+test('cap 30 waves', async () => {
+  const pg = await page('lang=en&nointro'); await edWaves(pg);
+  const max = await pg.evaluate(() => window.C2_LEVEL.LIMITS.maxWaves);
+  for (let i = 3; i < max; i++) await pg.click('#overlay [data-w=add]');
+  assert.equal(await pg.evaluate(() => __C2.ED.level.waves.length), max);
+  assert.equal(await pg.evaluate(() => document.querySelector('#overlay [data-w=add]').disabled), true);
+  assert.equal(await pg.evaluate(() => document.querySelector('#overlay [data-w=dup]').disabled), true);
+  assert.ok(await pg.evaluate(() => __C2.ED.level.waves.every(w => w.t <= 600)));
+  noErrs(pg); await pg.context().close();
+});
+test('empty wave blocks next', async () => {
+  const pg = await page('lang=en&nointro'); await edWaves(pg);
+  await pg.evaluate(() => __C2.edWave(0, { d: 0, x: 0, c: 0, b: 0 }));
+  await pg.click('#overlay [data-a=next]');
+  const r = await pg.evaluate(() => ({ step: document.querySelector('#overlay .ue-step').textContent, hint: document.getElementById('ue-hint').textContent, need: __C2.tr('ue.wave.empty') }));
+  assert.match(r.step, /3 \/ 4/); assert.equal(r.hint, r.need);
+  await pg.evaluate(() => __C2.edWave(0, { c: 1 }));
+  await pg.click('#overlay [data-a=next]');
+  assert.match(await pg.evaluate(() => document.querySelector('#overlay .ue-step').textContent), /4 \/ 4/);
+  noErrs(pg); await pg.context().close();
+});
+test('source picker lists sites', async () => {
+  const pg = await page('lang=en&nointro'); await edBases(pg);
+  await pg.evaluate(() => { const A = __C2; [0, 1, 2].forEach(i => A.edPlace('site', 38 + i, -1)); A.showEditor(A.ED.key, 3); });
+  assert.deepEqual(await pg.evaluate(() => [...document.querySelectorAll('#ue-w-s option')].map(o => o.value)), ['-1', '0', '1', '2']);
+  await pg.selectOption('#overlay #ue-w-s', '2');
+  assert.equal(await pg.evaluate(() => __C2.ED.level.waves[0].s), 2);
+  await pg.evaluate(() => { const A = __C2; A.edPlace('erase', 39, -1); A.showEditor(A.ED.key, 3); });
+  assert.deepEqual(await pg.evaluate(() => [__C2.ED.level.waves[0].s, [...document.querySelectorAll('#ue-w-s option')].map(o => o.value)]), [1, ['-1', '0', '1']]);
+  await pg.evaluate(() => { const A = __C2; A.edPlace('erase', 38, -1); A.showEditor(A.ED.key, 3); });
+  assert.deepEqual(await pg.evaluate(() => [__C2.ED.level.waves[0].s, document.getElementById('ue-w-s').value]), [0, '0'], 'se desplaza al borrar uno anterior');
+  await pg.evaluate(() => { const A = __C2; A.edPlace('erase', 40, -1); A.showEditor(A.ED.key, 3); });
+  assert.equal(await pg.evaluate(() => __C2.ED.level.waves[0].s), -1, 'su sitio se borró: vuelve a Cualquiera');
+  await pg.click('#overlay #ue-w-st');
+  assert.equal(await pg.evaluate(() => __C2.ED.level.waves[0].st), 1);
+  noErrs(pg); await pg.context().close();
+});
+
 // ---- tienda ----
 test('tienda: apagada (todo abierto), simulada (bloqueos y compras) y real con facturación falsa', async () => {
   let pg = await page('lang=en&nointro');

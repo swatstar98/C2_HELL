@@ -2829,6 +2829,7 @@ function edBlock() { return String(ED.level.name || '').trim() ? null : 'ue.name
 // Requisito propio de cada paso para pulsar Siguiente (no bloquea Probar). Paso 1: al menos un país propio y uno hostil dentro del encuadre.
 function edStepBlock(s) {
   if (s === 2) return ED.level.as.some(a => a[0] === 'capital') && ED.level.sites.length ? null : 'ue.bases.need';   // paso 2: un cuartel general y un sitio de lanzamiento
+  if (s === 3) return ED.level.waves.some(w => !(w.d || w.x || w.c || w.b)) ? 'ue.wave.empty' : null;   // paso 3: ninguna oleada vacía
   if (s !== 1) return null;
   const n = LVL.sidesInFrame(ED.level, window.C2_WORLD, computeH());
   return n.f && n.h ? null : 'ue.area.needSides';
@@ -3118,7 +3119,70 @@ function edBasesMap(cv) {
   fit(); paint();
   return { cv, draw, fit: () => { fit(); paint(); } };
 }
-function edStep3(body) { body.innerHTML = '<p class="sub">' + tr('ue.step.soon') + '</p>'; }
+/* Paso 3: oleadas. Una barra por oleada (altura = puntos de amenaza); tocar una la selecciona y la ficha la edita.
+ * Cambiar la hora reordena y la selección sigue a la oleada editada. */
+const ED_PTS = { drone: 1, decoy: .5, cruise: 4, ballistic: 8 };
+const ED_KINDS = [['d', 'drone'], ['x', 'decoy'], ['c', 'cruise'], ['b', 'ballistic']];
+let EDW = null;   // { render } del paso 3 mientras está en pantalla
+function edWavePts(w) { return ED_KINDS.reduce((a, [k, n]) => a + (w[k] || 0) * ED_PTS[n], 0); }
+function edWaveSel() { const n = ED.level.waves.length; ED.wi = clamp(Math.round(+ED.wi) || 0, 0, n - 1); return ED.wi; }
+// Aplica un parche a la oleada i (valores acotados), reordena por hora y deja seleccionada la oleada editada.
+function edWave(i, patch) {
+  if (!ED) return false;
+  const W = ED.level.waves, w = W[i], LM = LVL.LIMITS;
+  if (!w || !patch) return false;
+  for (const k of ['d', 'x', 'c', 'b']) if (k in patch) w[k] = clamp(Math.round(+patch[k]) || 0, LM.kindMin, LM.kindMax);
+  if ('t' in patch) w.t = clamp(Math.round(+patch.t) || 0, LM.tMin, LM.tMax);
+  if ('s' in patch) { const s = Math.round(+patch.s); w.s = s >= 0 && s < ED.level.sites.length ? s : -1; }
+  if ('st' in patch) w.st = patch.st ? 1 : 0;
+  W.sort((a, b) => a.t - b.t);   // estable: a igual hora conserva el orden
+  ED.wi = W.indexOf(w); ED.dirty = true;
+  if (EDW) EDW.render();
+  return true;
+}
+function edWaveAdd(copy, dt) {
+  const W = ED.level.waves, LM = LVL.LIMITS;
+  if (W.length >= LM.maxWaves) return false;
+  const src = copy || W[W.length - 1], w = Object.assign({}, src, { t: clamp(src.t + dt, LM.tMin, LM.tMax) });
+  W.push(w); W.sort((a, b) => a.t - b.t); ED.wi = W.indexOf(w); ED.dirty = true;
+  if (EDW) EDW.render();
+  return true;
+}
+function edWaveDel() {
+  const W = ED.level.waves;
+  if (W.length <= 1) return false;
+  W.splice(edWaveSel(), 1); ED.dirty = true;
+  if (EDW) EDW.render();
+  return true;
+}
+function edStep3(body) {
+  const LM = LVL.LIMITS;
+  body.innerHTML = '<div class="ue-tl" role="group" aria-label="' + esc(tr('ue.wave.tl')) + '"></div><div class="ue-wcard"></div>' +
+    '<div class="ue-3"><button class="big" data-w="add">' + tr('ue.wave.add') + '</button><button class="big" data-w="dup">' + tr('ue.wave.dup') + '</button><button class="big ue-danger" data-w="del">' + tr('ue.wave.del') + '</button></div>';
+  const tl = $('.ue-tl', body), card = $('.ue-wcard', body);
+  const step = (id, label, v, min, max) => '<div class="opt ue-wrow"><span>' + label + '</span><div class="ue-stp"><button class="pbtn" data-st="' + id + '" data-d="-1" aria-label="-"' + (v <= min ? ' disabled' : '') + '>‹</button><b>' + v + '</b><button class="pbtn" data-st="' + id + '" data-d="1" aria-label="+"' + (v >= max ? ' disabled' : '') + '>›</button></div></div>';
+  function render() {
+    const W = ED.level.waves, i = edWaveSel(), w = W[i], mx = Math.max(1, ...W.map(edWavePts));
+    tl.innerHTML = W.map((q, j) => '<button class="ue-bar' + (j === i ? ' sel' : '') + '" data-i="' + j + '" title="' + esc(tr('ue.wave.pts', { n: edWavePts(q) })) + '" aria-pressed="' + (j === i) + '"><i style="height:' + Math.max(4, Math.round(100 * edWavePts(q) / mx)) + '%"></i><small>' + q.t + '</small></button>').join('');
+    card.innerHTML = '<div class="ue-wh"><b>' + tr('ue.wave.n', { n: i + 1 }) + '</b><span>' + tr('ue.wave.pts', { n: edWavePts(w) }) + '</span></div>' +
+      step('t', tr('ue.wave.t'), w.t, LM.tMin, LM.tMax) + ED_KINDS.map(([k, n]) => step(k, tr('thr.' + n), w[k], LM.kindMin, LM.kindMax)).join('') +
+      '<label class="opt ue-gf"><span>' + tr('ue.wave.src') + '</span><select id="ue-w-s"><option value="-1"' + (w.s < 0 ? ' selected' : '') + '>' + tr('ue.wave.any') + '</option>' +
+      ED.level.sites.map((_, j) => '<option value="' + j + '"' + (w.s === j ? ' selected' : '') + '>' + tr('ue.site', { n: j + 1 }) + '</option>').join('') + '</select></label>' +
+      '<div class="opt"><span>' + tr('ue.wave.stealth') + '</span><button class="pbtn' + (w.st ? ' sel' : '') + '" id="ue-w-st" aria-pressed="' + !!w.st + '">' + tr(w.st ? 'ue.wave.on' : 'ue.wave.off') + '</button></div>';
+    $('[data-w=add]', body).disabled = W.length >= LM.maxWaves;
+    $('[data-w=dup]', body).disabled = W.length >= LM.maxWaves;
+    $('[data-w=del]', body).disabled = W.length <= 1;
+    $$('[data-st]', card).forEach(b => b.onclick = () => { const k = b.dataset.st, d = +b.dataset.d; edWave(ED.wi, { [k]: W[ED.wi][k] + d * (k === 't' ? 10 : 1) }); });
+    $('#ue-w-s', card).onchange = e => edWave(ED.wi, { s: +e.target.value });
+    $('#ue-w-st', card).onclick = () => edWave(ED.wi, { st: !W[ED.wi].st });
+    $$('.ue-bar', tl).forEach(b => b.onclick = () => { ED.wi = +b.dataset.i; render(); });
+  }
+  $('[data-w=add]', body).onclick = () => edWaveAdd(null, 30);
+  $('[data-w=dup]', body).onclick = () => edWaveAdd(ED.level.waves[edWaveSel()], 10);
+  $('[data-w=del]', body).onclick = () => edWaveDel();
+  EDW = { render };
+  render();
+}
 function edStep4(body) { body.innerHTML = '<p class="sub">' + tr('ue.step.soon') + '</p>'; }
 function showEditor(key, step = 1) {
   if (!ED || !key || ED.key !== key) {
@@ -3145,6 +3209,7 @@ function showEditor(key, step = 1) {
   name.oninput = () => { ED.level.name = name.value.slice(0, LVL.LIMITS.name); ED.dirty = true; refresh(); };
   brief.oninput = () => { ED.level.brief = brief.value.slice(0, LVL.LIMITS.brief); ED.dirty = true; };
   $('[data-a=brief]', o).onclick = e => { const open = brief.classList.toggle('hidden') === false; e.currentTarget.setAttribute('aria-expanded', String(open)); if (open) brief.focus(); };
+  EDW = null;
   [edStep1, edStep2, edStep3, edStep4][s - 1]($('#ue-body', o));
   $('[data-a=back]', o).onclick = () => s > 1 ? leave(() => showEditor(ED.key, s - 1)) : exit();
   const next = () => {
@@ -4046,6 +4111,6 @@ function init() {
   requestAnimationFrame(t => { last = t; frame(t); });
   const m = /[?&]level=(\d+)/.exec(location.search); if (m) { $('#overlay').classList.add('hidden'); newGame(+m[1]); }
 }
-window.__C2 = { loadWorld, userLevel, startUserLevel, endUser, LVLS, showUserLevels, showEditor, get ED() { return ED; }, edTapLatLon, edSetView, edPlace, showMenu, setEventLogOpen, reportCard, showUpgrades, histGet, savePut, HIST, histLevel, showHist, showCamp, showHistBrief, showArchive, endHist, applyEra, startTutorial, TSTEPS, coachNext, coachEnd, Store, showStore, Net, exportSave, importSave, showSaveTools, showBoard, RP, VO, SND, startReplay, endReplay, applyA11y, musicLevel, SPECIALS, dailyConfig, endlessConfig, buildModeLevel, showModes, showModeBrief, endMode, endlessWave, theaterOf, CAMP_N, THEATERS, DIFF, WEATHER, WX, emRange, runEvent, spawnWave, MEDALS, ACH, COS, checkAch, effLife, medalsFor, endLevel, showEnd, showLevels, showAch, showCosmetics, progress, I18N, tr, applyLang, SET, restockAll, autoResupplyTick, pickEntity, pickTargetFor, showPause, showSettings, tutTick, TUT, get G() { return G; }, get MAP() { return MAP; }, newGame, step, setSpeed, startOps, SAM, AIR, THREAT, makeLevel, placeUnit, launchMission, missionStation, firstReady, bestReady, inPoly, onLand, toggleEmit, emitters, isEmitting, airbases, validPlace, resize, view, UI, select, buildDock, refreshDock };
+window.__C2 = { loadWorld, userLevel, startUserLevel, endUser, LVLS, showUserLevels, showEditor, get ED() { return ED; }, edTapLatLon, edSetView, edPlace, edWave, showMenu, setEventLogOpen, reportCard, showUpgrades, histGet, savePut, HIST, histLevel, showHist, showCamp, showHistBrief, showArchive, endHist, applyEra, startTutorial, TSTEPS, coachNext, coachEnd, Store, showStore, Net, exportSave, importSave, showSaveTools, showBoard, RP, VO, SND, startReplay, endReplay, applyA11y, musicLevel, SPECIALS, dailyConfig, endlessConfig, buildModeLevel, showModes, showModeBrief, endMode, endlessWave, theaterOf, CAMP_N, THEATERS, DIFF, WEATHER, WX, emRange, runEvent, spawnWave, MEDALS, ACH, COS, checkAch, effLife, medalsFor, endLevel, showEnd, showLevels, showAch, showCosmetics, progress, I18N, tr, applyLang, SET, restockAll, autoResupplyTick, pickEntity, pickTargetFor, showPause, showSettings, tutTick, TUT, get G() { return G; }, get MAP() { return MAP; }, newGame, step, setSpeed, startOps, SAM, AIR, THREAT, makeLevel, placeUnit, launchMission, missionStation, firstReady, bestReady, inPoly, onLand, toggleEmit, emitters, isEmitting, airbases, validPlace, resize, view, UI, select, buildDock, refreshDock };
 init();
 })();
