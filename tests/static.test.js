@@ -193,3 +193,10 @@ test('maps_world.js: whole world, valid and within size budget', () => {
 test('maps_world.js is lazy: not in index.html, but precached and built', () => {
   assert.ok(!/maps_world\.js/.test(rd('index.html'))); assert.ok(/maps_world\.js/.test(rd('sw.js'))); assert.ok(/maps_world\.js/.test(rd('tools/build_www.js')));
 });
+test('vendor/qrcode.js is lazy, licensed, precached and built', () => {
+  assert.ok(!/qrcode/.test(rd('index.html')), 'no script tag: loaded on demand');
+  assert.ok(/'vendor\/qrcode\.js'/.test(rd('sw.js')), 'precached');
+  assert.ok(/copyDir\(path\.join\(root, 'vendor'\)/.test(rd('tools/build_www.js')), 'copied by build_www');
+  const q = rd('vendor/qrcode.js'); assert.ok(/Copyright \(c\) 2009 Kazuhiko Arase/.test(q) && /MIT license/.test(q), 'licence header kept');
+  assert.ok(!/"qrcode-generator"/.test(JSON.stringify(require('../package.json').dependencies || {})), 'not a runtime dependency');
+});

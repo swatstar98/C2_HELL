@@ -23,6 +23,7 @@ for (const l of LANGS) test('arranque limpio y sin claves de traducción a la vi
   const pg = await page('lang=' + l + '&unlock&nointro', { init: () => { let v; Object.defineProperty(window, 'I18N', { configurable: true, get: () => v, set: o => { const t = o.t; o.t = (k, p, d) => { const r = t(k, p, d); if (r === k && d === undefined && /\./.test(k)) (window.__missing = window.__missing || new Set()).add(k); return r; }; v = o; } }); } });
   await pg.evaluate(() => { const A = __C2; A.showLevels(); A.showAch(); A.showCosmetics(); A.showModes(); A.showSettings(); document.querySelector('[data-a=access]').click(); A.showSaveTools(); A.showStore(); A.showHist && A.showCamp('korea'); A.showHistBrief('korea', 1); A.showArchive('korea'); A.showUpgrades(() => {}); });
   await pg.evaluate(() => { const A = __C2, L = Object.assign(window.C2_LEVEL.blankLevel(), { name: 'x', as: [['capital', 40, -3]] }); A.LVLS.put({ key: 'ki', origin: 'mine', level: L, wonHash: null, best: { win: false, score: 10, t: 5 } }); A.LVLS.put({ key: 'kj', origin: 'recv', level: L, wonHash: null, best: null }); A.showUserLevels(); A.showUserLevels('recv'); document.querySelector('#overlay .ue-row [data-r=del]').click(); for (let s = 1; s <= 4; s++) A.showEditor('ki', s); A.showEditor(); A.ED.level.name = ''; A.showEditor(A.ED.key, 1); });
+  await pg.evaluate(async () => { const A = __C2; await A.showShareLevel('kj'); A.showImportLevel(); });
   await pg.evaluate(() => { const A = __C2; A.newGame(3); A.startOps(1); for (let i = 0; i < 400; i++) A.step(1 / 20); A.showPause(); });
   const m = await pg.evaluate(() => [...(window.__missing || [])]);
   assert.deepEqual(m, [], 'claves sin traducir en ' + l);
@@ -608,6 +609,90 @@ test('loss keeps share locked', async () => {
   assert.equal(await pg.evaluate(() => !!document.querySelector('#overlay [data-a=share]')), false);
   assert.equal(await rowShare(pg), true);
   assert.equal(await pg.evaluate(() => __C2.LVLS.get('kw').wonHash), null);
+  noErrs(pg); await pg.context().close();
+});
+// ---- compartir e importar (sin red) ----
+const impRead = async (pg, text) => { await pg.fill('#overlay #ue-in', text); await pg.click('#overlay [data-a=read]'); };
+test('share → import round trip in a second context', async () => {
+  const pa = await page('lang=en&nointro');
+  await edOpen(pa, ulvlEd(), 4);
+  await testPlay(pa);
+  await pa.evaluate(() => __C2.endLevel(true));
+  await pa.waitForSelector('#overlay [data-a=share]', { timeout: 15000 });
+  await pa.click('#overlay [data-a=share]');
+  await pa.waitForSelector('#overlay #ue-code');
+  const code = await pa.$eval('#overlay #ue-code', t => t.value);
+  assert.match(code, /^C2L1\.[A-Za-z0-9_-]+$/);
+  assert.ok(await pa.$eval('#overlay #ue-code', t => t.readOnly), 'solo lectura');
+  noErrs(pa); await pa.context().close();
+  // Contexto B: otro «dispositivo» sin el mapa mundial cargado; se instala el service worker y se corta la red
+  const pb = await page('lang=en&nointro');
+  await pb.evaluate(() => navigator.serviceWorker.ready); await pb.waitForTimeout(500);
+  await pb.reload(); await pb.waitForFunction(() => window.__C2 && __C2.SET && !!navigator.serviceWorker.controller, null, { timeout: 15000 });
+  const failed = []; pb.on('requestfailed', q => failed.push(new URL(q.url()).pathname));
+  await pb.context().setOffline(true);
+  assert.equal(await pb.evaluate(() => !!window.C2_WORLD || navigator.onLine), false, 'sin mundo cargado y sin red');
+  await pb.evaluate(() => __C2.showUserLevels()); await pb.click('#overlay [data-a=imp]');
+  await impRead(pb, 'Try my level!\n' + code + '\n');
+  await pb.waitForFunction(() => { const c = document.querySelector('#overlay .ue-card canvas.ue-mini'); return !!(window.C2_WORLD && c && c.style.height); }, null, { timeout: 15000 });   // mini-mapa dibujado con el mundo del precaché
+  assert.equal((await ueRecs(pb)).length, 0, 'nada se guarda antes de Guardar');
+  await pb.click('#overlay [data-a=save]');
+  const recs = await ueRecs(pb);
+  assert.deepEqual(recs.map(r => r.origin), ['recv']);
+  await pb.click('#overlay [data-a=play]');
+  await pb.waitForFunction(() => __C2.G && __C2.G.mode === 'user', null, { timeout: 15000 });
+  assert.deepEqual(await pb.evaluate(() => ({ waves: __C2.G.lv.waves.length, key: __C2.G.cfg.key, world: !!window.C2_WORLD })), { waves: ULVL.waves.length, key: recs[0].key, world: true });
+  // Lo único que falla sin red es el ambiente de la sala (sw.js lo excluye del caché a propósito); su error de consola se descuenta
+  assert.deepEqual([...new Set(failed)].filter(p => p !== '/audio/cic-ambience.mp3'), [], 'nada más pide red');
+  pb.errs = pb.errs.filter(e => e !== 'console: Failed to load resource: net::ERR_INTERNET_DISCONNECTED');
+  noErrs(pb); await pb.context().close();
+});
+test('import renders hostile text literally', async () => {
+  const pg = await page('lang=en&nointro');
+  const X = '<img src=x onerror="window.__xss=1">', B = '<svg onload="window.__xss=2">';
+  const code = await pg.evaluate(L => window.C2_LEVEL.encodeLevel(L), ulvlEd({ name: X, brief: X + ' brief', author: '<b>a</b>', basedOn: B }));
+  await pg.evaluate(() => __C2.showImportLevel());
+  await impRead(pg, code);
+  await pg.waitForSelector('#overlay .ue-card');
+  const prev = await pg.evaluate(() => { const c = document.querySelector('#overlay .ue-card'); return { name: c.querySelector('.ue-pname').textContent, tags: c.querySelectorAll('img,svg,b b').length, txt: c.textContent }; });
+  assert.equal(prev.name, X); assert.equal(prev.tags, 0);
+  assert.ok(prev.txt.includes('<b>a</b>') && prev.txt.includes(B), 'autor y «basado en» literales');
+  await pg.click('#overlay [data-a=save]');
+  await pg.evaluate(() => __C2.showUserLevels('recv'));
+  assert.equal(await pg.evaluate(() => document.querySelector('#overlay .ue-row b').textContent), X);
+  await pg.click('#overlay .ue-row [data-r=play]');
+  await pg.waitForFunction(() => __C2.G && __C2.G.mode === 'user'); await pg.evaluate(() => { __C2.G.demo = false; });
+  assert.deepEqual(await pg.evaluate(t => { const h = document.getElementById('hint'); return [h.textContent.includes(t), h.querySelectorAll('img,svg').length]; }, X + ' brief'), [true, 0], 'briefing literal');
+  await pg.evaluate(() => __C2.endLevel(true));
+  await pg.waitForSelector('#overlay [data-a=retry]', { timeout: 15000 });
+  assert.equal(await pg.evaluate(() => document.querySelector('#overlay .sub').textContent), X);
+  await pg.waitForTimeout(300);
+  assert.equal(await pg.evaluate(() => window.__xss), undefined);
+  noErrs(pg); await pg.context().close();
+});
+test('bad code message', async () => {
+  const pg = await page('lang=en&nointro');
+  await pg.evaluate(L => { __C2.LVLS.put({ key: 'kb', origin: 'mine', level: L, wonHash: null, best: null }); __C2.showImportLevel(); }, ulvl());
+  const before = JSON.stringify(await ueRecs(pg));
+  const imsg = () => pg.evaluate(() => document.getElementById('ue-imsg').textContent);
+  await impRead(pg, 'hello');
+  await pg.waitForFunction(() => document.getElementById('ue-imsg').textContent);
+  assert.equal(await imsg(), await pg.evaluate(() => __C2.tr('ue.err.bad')));
+  const newer = await pg.evaluate(() => window.C2_LEVEL.encodeLevel(Object.assign(window.C2_LEVEL.blankLevel(), { v: 2, name: 'x' })));
+  await impRead(pg, newer);
+  await pg.waitForFunction(t => document.getElementById('ue-imsg').textContent === t, await pg.evaluate(() => __C2.tr('ue.err.newer')));
+  assert.equal(await pg.evaluate(() => !!document.querySelector('#overlay .ue-card')), false, 'sin vista previa');
+  assert.equal(JSON.stringify(await ueRecs(pg)), before, 'almacén intacto');
+  noErrs(pg); await pg.context().close();
+});
+test('qr renders', async () => {
+  const pg = await page('lang=en&nointro');
+  await pg.evaluate(L => { __C2.LVLS.put({ key: 'kq', origin: 'recv', level: L, wonHash: null, best: null }); __C2.showUserLevels('recv'); }, ulvl());
+  assert.equal(await pg.evaluate(() => typeof window.qrcode), 'undefined', 'la librería QR no se carga al arrancar');
+  await pg.click('#overlay .ue-row [data-r=share]');
+  await pg.waitForFunction(() => { const c = document.querySelector('#overlay canvas#ue-qr'); return !!(c && c.width > 0 && window.qrcode); }, null, { timeout: 15000 });
+  const px = await pg.evaluate(() => { const c = document.querySelector('#overlay canvas#ue-qr'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let k = 0, w = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 60) k++; else if (d[i] > 200) w++; return { k: k > 0, w: w > 0 }; });
+  assert.deepEqual(px, { k: true, w: true }, 'módulos negros sobre blanco');
   noErrs(pg); await pg.context().close();
 });
 

@@ -9,6 +9,7 @@ for (const f of fs.readdirSync(path.join(root, 'lang'))) cp(path.join(root, 'lan
 const copyDir = (a, b2) => { for (const f of fs.readdirSync(a)) { const s2 = path.join(a, f); if (fs.statSync(s2).isDirectory()) copyDir(s2, path.join(b2, f)); else cp(s2, path.join(b2, f)); } };
 copyDir(path.join(root, 'hist'), path.join(out, 'hist'));
 copyDir(path.join(root, 'audio'), path.join(out, 'audio'));
+copyDir(path.join(root, 'vendor'), path.join(out, 'vendor'));   // vendor/qrcode.js (QR de compartir nivel, carga bajo demanda)
 for (const f of fs.readdirSync(path.join(root, 'assets/fonts'))) cp(path.join(root, 'assets/fonts', f), path.join(out, 'assets/fonts', f));
 for (const f of fs.readdirSync(path.join(root, 'icons'))) cp(path.join(root, 'icons', f), path.join(out, 'icons', f));
 // --store (o C2_STORE=1) activa la tienda (juego completo + packs) en la build nativa; sin ello la app sale con todo desbloqueado.

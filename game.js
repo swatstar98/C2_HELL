@@ -2814,8 +2814,99 @@ function showUserLevels(tab = 'mine', msg) {
   $('[data-a=imp]', o).onclick = () => showImportLevel();
   $('[data-a=back]', o).onclick = showMenu;
 }
-function showShareLevel(key) { /* provisional: la Tarea 11 lo sustituye por el código para compartir + QR */ }
-function showImportLevel() { /* provisional: la Tarea 11 lo sustituye por el cuadro para pegar un código */ }
+/* Compartir e importar: todo local y sin red. El código (C2L1.…) va como texto o QR; el QR (vendor/qrcode.js) se carga bajo demanda. */
+let qrP = null;
+function loadQR() {
+  if (window.qrcode) return Promise.resolve(window.qrcode);
+  return qrP || (qrP = new Promise((ok, ko) => {
+    const s = document.createElement('script'); s.src = 'vendor/qrcode.js';
+    s.onload = () => window.qrcode ? ok(window.qrcode) : (qrP = null, ko(new Error('qr')));
+    s.onerror = () => { qrP = null; ko(new Error('qr')); };
+    document.head.appendChild(s);
+  }));
+}
+function ueQR(cv, code) {   // corrección M, módulos negros sobre blanco con margen de 4 módulos
+  const q = window.qrcode(0, 'M'); q.addData(code); q.make();
+  const n = q.getModuleCount(), m = n + 8, k = Math.max(2, Math.floor(264 / m)), c = cv.getContext('2d');
+  cv.width = cv.height = m * k; c.fillStyle = '#fff'; c.fillRect(0, 0, m * k, m * k); c.fillStyle = '#000';
+  for (let r = 0; r < n; r++) for (let x = 0; x < n; x++) if (q.isDark(r, x)) c.fillRect((x + 4) * k, (r + 4) * k, k, k);
+}
+async function showShareLevel(key) {
+  const rec = LVLS.get(key);
+  if (!LVLS.canShare(rec)) return;
+  const L = rec.level;
+  let code;
+  try { code = await LVL.encodeLevel(L); } catch (e) { return; }
+  const o = showOverlay('<h2>' + tr('ue.share.title') + '</h2><p class="sub ue-sname"></p><p>' + tr('ue.share.intro') + '</p><textarea id="ue-code" readonly rows="4"></textarea>' +
+    '<div class="ue-2"><button class="big" data-a="copy">' + tr('sv.copy') + '</button><button class="big" data-a="share">' + tr('sv.share') + '</button></div>' +
+    '<div class="ue-qr"><canvas id="ue-qr" width="0" height="0" role="img" aria-label="' + tr('ue.qr') + '"></canvas></div><p class="sub" id="ue-smsg"></p><button class="big" data-a="back">' + tr('back') + '</button>');
+  $('.ue-sname', o).textContent = L.name;   // texto ajeno
+  const ta = $('#ue-code', o), cv = $('#ue-qr', o); ta.value = code;
+  const msg = (t, bad) => { const m = $('#ue-smsg', o); m.textContent = t; m.style.color = bad ? 'var(--red)' : 'var(--green)'; };
+  const byHand = () => { let ok = false; try { ok = document.execCommand('copy'); } catch (e) { /* queda seleccionado */ } msg(ok ? tr('sv.copied') : tr('sv.copyManual'), !ok); };
+  $('[data-a=copy]', o).onclick = () => {
+    ta.focus(); ta.select();
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(() => msg(tr('sv.copied')), byHand); else byHand();
+  };
+  $('[data-a=share]', o).onclick = () => { if (navigator.share) navigator.share({ title: 'C2 HELL', text: tr('ue.share.msg', { name: L.name }) + '\n' + code }).catch(() => { /* cancelado */ }); else msg(tr('sv.noShare'), true); };
+  $('[data-a=back]', o).onclick = () => showUserLevels(rec.origin);
+  const qrFail = () => { if (cv.isConnected) { cv.remove(); msg(tr('ue.qr.fail'), true); } };
+  loadQR().then(() => { if (!cv.isConnected) return; try { ueQR(cv, code); } catch (e) { qrFail(); } }, qrFail);
+}
+// Mini-mapa del encuadre para la vista previa: bandos propio/hostil (LAND_SIDE), bases y rampas, con la proyección de loadTheater.
+function ueMiniMap(cv, L) {
+  const W = window.C2_WORLD;
+  if (!W || !cv.isConnected) return;
+  const H = computeH(), T = LVL.worldTheater(L, W, H), proj = (lat, lon) => [500 + (lon - T.lonC) * T.kx, H / 2 - (lat - T.latC) * T.ky];
+  const dpr = Math.min(2, window.devicePixelRatio || 1), cw = cv.clientWidth || 300, s = Math.min(cw / 1000, 220 / H), ch = Math.round(H * s), ox = (cw - 1000 * s) / 2;
+  cv.style.height = ch + 'px'; cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+  const c = cv.getContext('2d'), X = p => ox + p[0] * s, Y = p => p[1] * s;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#04070a'; c.fillRect(0, 0, cw, ch);
+  c.save(); c.beginPath(); c.rect(ox, 0, 1000 * s, ch); c.clip();
+  c.fillStyle = '#0b1a27'; c.fillRect(ox, 0, 1000 * s, ch); c.lineJoin = 'round'; c.lineWidth = 1;
+  for (const co of T.countries) {
+    const st = LAND_SIDE[co.s] || LAND_SIDE.n;
+    c.fillStyle = st[0]; c.strokeStyle = st[1]; c.beginPath();
+    for (const r of co.r) { r.forEach((q, i) => { const p = proj(q[1], q[0]); if (i) c.lineTo(X(p), Y(p)); else c.moveTo(X(p), Y(p)); }); c.closePath(); }
+    c.fill(); c.stroke();
+  }
+  const dot = (lat, lon, col, r) => { const p = proj(lat, lon); c.fillStyle = col; c.beginPath(); c.arc(X(p), Y(p), r, 0, Math.PI * 2); c.fill(); };
+  L.sites.forEach(q => dot(q[0], q[1], '#ff5a5a', 3));
+  L.as.forEach(a => dot(a[1], a[2], a[0] === 'capital' ? '#ffb020' : '#3ea6ff', a[0] === 'capital' ? 4 : 3));
+  c.restore(); c.strokeStyle = 'rgba(255,190,80,.9)'; c.lineWidth = 1.5; c.strokeRect(ox, 0, 1000 * s, ch);
+}
+function ueImportCard(box, L, say) {
+  const base = L.as.some(a => a[0] === 'airbase');   // como userLevel: sin base aérea no hay aviones
+  const units = L.def.map(d => SAM[d].short).concat(base ? LVL.FLEET.filter(f => L.fleet[f] > 0).map(f => AIR[f].short + ' ×' + L.fleet[f]) : []);
+  box.innerHTML = '<div class="ue-card"><b class="ue-pname"></b><small class="ue-pmeta"></small>' + (L.basedOn ? '<small class="ue-pbased"></small>' : '') + (L.brief ? '<p class="ue-pbrief"></p>' : '') +
+    '<canvas class="ue-mini" role="img" aria-label="' + tr('ue.imp.map') + '"></canvas><div class="ue-sec">' + tr('ue.imp.units') + '</div><div class="ue-chips">' + (units.length ? units.map(u => '<span class="tag">' + esc(u) + '</span>').join('') : '—') + '</div>' +
+    '<div class="ue-2"><button class="big" data-a="save">' + tr('ue.imp.save') + '</button><button class="big go" data-a="play">' + tr('ue.imp.play') + '</button></div></div>';
+  $('.ue-pname', box).textContent = L.name;   // todo el texto del nivel es ajeno: textContent
+  $('.ue-pmeta', box).textContent = tr('ue.row.meta', { a: L.author || '—', n: ueWaves(L) });
+  if (L.basedOn) $('.ue-pbased', box).textContent = tr('ue.row.based', { a: L.basedOn });
+  if (L.brief) $('.ue-pbrief', box).textContent = L.brief;
+  const cv = $('.ue-mini', box);
+  loadWorld().then(() => ueMiniMap(cv, L), () => cv.remove());
+  let key = null;
+  const save = $('[data-a=save]', box);
+  save.onclick = () => { const r = LVLS.importLevel(L); if (!r) return say(tr('ue.err.store'), true); key = r.key; save.disabled = true; say(tr('ue.imp.saved')); };
+  $('[data-a=play]', box).onclick = () => startUserLevel(L, key ? { key, back: 'list' } : { back: 'list' }).catch(() => say(tr('ue.area.fail'), true));   // sin Guardar: se juega sin almacenar nada
+}
+function showImportLevel() {
+  const o = showOverlay('<h2>' + tr('ue.imp.title') + '</h2><p>' + tr('ue.imp.intro') + '</p><textarea id="ue-in" rows="4" placeholder="C2L1.…" autocomplete="off" spellcheck="false"></textarea>' +
+    '<button class="big go" data-a="read">' + tr('ue.imp.read') + '</button><p class="sub" id="ue-imsg"></p><div id="ue-prev"></div><button class="big" data-a="back">' + tr('back') + '</button>');
+  const m = $('#ue-imsg', o), prev = $('#ue-prev', o);
+  const say = (t, bad) => { m.textContent = t; m.style.color = bad ? 'var(--red)' : 'var(--green)'; };
+  let seq = 0;
+  $('[data-a=read]', o).onclick = async () => {
+    const my = ++seq; say(''); prev.replaceChildren();
+    const r = await LVL.decodeLevel($('#ue-in', o).value);
+    if (my !== seq || !prev.isConnected) return;   // otra lectura más reciente, o ya se salió de la pantalla
+    if (!r.ok) return say(tr(r.err === 'newer' ? 'ue.err.newer' : 'ue.err.bad'), true);
+    ueImportCard(prev, r.level, say);
+  };
+  $('[data-a=back]', o).onclick = () => showUserLevels('recv');
+}
 // Editor: copia de trabajo en ED; cada paso se pinta con su propia función edStepN(body) (las Tareas 7–10 las sustituyen).
 let ED = null;
 const ED_STEPS = 4;
@@ -4183,6 +4274,6 @@ function init() {
   requestAnimationFrame(t => { last = t; frame(t); });
   const m = /[?&]level=(\d+)/.exec(location.search); if (m) { $('#overlay').classList.add('hidden'); newGame(+m[1]); }
 }
-window.__C2 = { loadWorld, userLevel, startUserLevel, endUser, LVLS, showUserLevels, showEditor, get ED() { return ED; }, edTapLatLon, edSetView, edPlace, edWave, showMenu, setEventLogOpen, reportCard, showUpgrades, histGet, savePut, HIST, histLevel, showHist, showCamp, showHistBrief, showArchive, endHist, applyEra, startTutorial, TSTEPS, coachNext, coachEnd, Store, showStore, Net, exportSave, importSave, showSaveTools, showBoard, RP, VO, SND, startReplay, endReplay, applyA11y, musicLevel, SPECIALS, dailyConfig, endlessConfig, buildModeLevel, showModes, showModeBrief, endMode, endlessWave, theaterOf, CAMP_N, THEATERS, DIFF, WEATHER, WX, emRange, runEvent, spawnWave, MEDALS, ACH, COS, checkAch, effLife, medalsFor, endLevel, showEnd, showLevels, showAch, showCosmetics, progress, I18N, tr, applyLang, SET, restockAll, autoResupplyTick, pickEntity, pickTargetFor, showPause, showSettings, tutTick, TUT, get G() { return G; }, get MAP() { return MAP; }, newGame, step, setSpeed, startOps, SAM, AIR, THREAT, makeLevel, placeUnit, launchMission, missionStation, firstReady, bestReady, inPoly, onLand, toggleEmit, emitters, isEmitting, airbases, validPlace, resize, view, UI, select, buildDock, refreshDock };
+window.__C2 = { loadWorld, loadQR, userLevel, startUserLevel, endUser, LVLS, showUserLevels, showShareLevel, showImportLevel, showEditor, get ED() { return ED; }, edTapLatLon, edSetView, edPlace, edWave, showMenu, setEventLogOpen, reportCard, showUpgrades, histGet, savePut, HIST, histLevel, showHist, showCamp, showHistBrief, showArchive, endHist, applyEra, startTutorial, TSTEPS, coachNext, coachEnd, Store, showStore, Net, exportSave, importSave, showSaveTools, showBoard, RP, VO, SND, startReplay, endReplay, applyA11y, musicLevel, SPECIALS, dailyConfig, endlessConfig, buildModeLevel, showModes, showModeBrief, endMode, endlessWave, theaterOf, CAMP_N, THEATERS, DIFF, WEATHER, WX, emRange, runEvent, spawnWave, MEDALS, ACH, COS, checkAch, effLife, medalsFor, endLevel, showEnd, showLevels, showAch, showCosmetics, progress, I18N, tr, applyLang, SET, restockAll, autoResupplyTick, pickEntity, pickTargetFor, showPause, showSettings, tutTick, TUT, get G() { return G; }, get MAP() { return MAP; }, newGame, step, setSpeed, startOps, SAM, AIR, THREAT, makeLevel, placeUnit, launchMission, missionStation, firstReady, bestReady, inPoly, onLand, toggleEmit, emitters, isEmitting, airbases, validPlace, resize, view, UI, select, buildDock, refreshDock };
 init();
 })();
