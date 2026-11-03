@@ -898,7 +898,7 @@ function setSpeed(s) {
 }
 function refreshTop() {
   if (!G) return;
-  $('#s-level').textContent = G.n;
+  $('#s-level').textContent = G.mode === 'user' ? '—' : G.n;   // un nivel de jugador no tiene número (internamente n = 99)
   $('#s-wave').textContent = G.lv.endless ? String(G.waveIdx) : Math.min(G.waveIdx, G.lv.waves.length) + '/' + G.lv.waves.length;
   $('#s-time').textContent = mmss(G.t);
   const nw = G.lv.waves[G.waveIdx], sn = $('#s-next');
