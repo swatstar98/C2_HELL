@@ -2745,10 +2745,11 @@ function userLevel(cfg) {
   const L = cfg.level, tobj = LVL.worldTheater(L, window.C2_WORLD, computeH()), fleet = {};
   const base = L.as.some(a => a[0] === 'airbase');
   for (const k in L.fleet) if (L.fleet[k] > 0 && base) fleet[k] = L.fleet[k];   // sin base aérea no hay dónde alojar aviones
+  const naval = L.as.some(a => a[0] === 'port') && LVL.hasWater(tobj), def = L.def.filter(d => d !== 'ship' || naval);   // el DDG necesita mar y un puerto
   const waves = L.waves.map(w => ({ t: w.t, items: UE_KIND.filter(q => w[q[0]] > 0).map(q => ({ kind: q[1], count: w[q[0]] })), site: w.s, stealth: !!w.st }));
   return { diff: 'normal', weather: L.wx, evasive: 0, events: [], rule: null, endless: false, pmMul: 0, n: 99, theater: 0, tobj, name: esc(L.name), waves, spawnWin: 236,   // name va escapado: se pinta con innerHTML (pausa, victoria)
     nSites: L.sites.length, siteList: L.sites.map((p, i) => [tr('ue.site', { n: i + 1 }), p[0], p[1]]), goal: L.goal ? Object.assign({}, L.goal) : null, lim: 1,
-    credits: L.cr, income: L.inc, siteDef: .05, fleet, allow: { sam: new Set(L.def), air: new Set(Object.keys(fleet)) }, user: { key: cfg.key || null, name: L.name } };
+    credits: L.cr, income: L.inc, siteDef: .05, fleet, allow: { sam: new Set(def), air: new Set(Object.keys(fleet)) }, user: { key: cfg.key || null, name: L.name } };
 }
 async function startUserLevel(level, opts) { await loadWorld(); newGame(1, { mode: 'user', level, ...opts }); }
 function endUser(win) {
@@ -2759,7 +2760,8 @@ function endUser(win) {
     LVLS.recordBest(key, { win, score, t: Math.round(G.t) });
     if (win && LVL.hashLevel(rec.level) === LVL.hashLevel(G.cfg.level)) LVLS.markWon(key);   // solo si se ganó la versión guardada
   }
-  const d = { win, score, ig, newBest, best: rec ? (LVLS.get(key) || {}).best : null, why: G.goalFail };
+  const now = rec ? LVLS.get(key) : null;
+  const d = { win, score, ig, newBest, best: now ? now.best : null, why: G.goalFail, share: !!win && LVLS.canShare(now) };   // ganada: Compartir se ofrece ya en el final
   if (win) startVictory(d, () => showUserEnd(d)); else { SND.lose(); buzz(120); VO.say('lose', null, true, 500); setTimeout(() => showUserEnd(d), 900); }
 }
 function showUserEnd(d) {
@@ -2767,7 +2769,8 @@ function showUserEnd(d) {
   const o = showOverlay('<h2 class="stamp ' + (d.win ? 'win' : 'lose') + '">' + (d.win ? tr('end.win') : tr('end.lose')) + '</h2><p class="sub">' + G.lv.name + '</p>' + (d.why ? '<div class="hbox bad"><b>' + tr('goal.fail.' + d.why) + '</b></div>' : '') +
     '<div class="tags">' + (d.newBest ? '<div class="tag gold rv">' + tr('md.newBest') + '</div>' : '') + '</div><div class="kv"><span>' + tr('md.score') + '</span><span class="amber">' + d.score + '</span>' +
     (d.best ? '<span>' + tr('md.best') + '</span><span>' + d.best.score + '</span>' : '') + '<span>' + tr('end.integ') + '</span><span>' + d.ig + '%</span><span>' + tr('end.kills') + '</span><span>' + s.kills + '</span><span>' + tr('end.leaked') + '</span><span>' + s.leaked + '</span><span>' + tr('pz.time') + '</span><span>' + mmss(G.t) + '</span></div>' +
-    threatOutcomesHtml(s) + '<div class="endbtns"><button class="big go" data-a="retry">' + tr('end.retry') + '</button><button class="big" data-a="back">' + tr('back') + '</button></div>');
+    threatOutcomesHtml(s) + '<div class="endbtns">' + (d.share ? '<button class="big" data-a="share">' + tr('ue.share') + '</button>' : '') + '<button class="big go" data-a="retry">' + tr('end.retry') + '</button><button class="big" data-a="back">' + tr('back') + '</button></div>');
+  if (d.share) $('[data-a=share]', o).onclick = () => showShareLevel(cfg.key);
   $('[data-a=retry]', o).onclick = () => newGame(1, cfg);
   $('[data-a=back]', o).onclick = () => ueBack(cfg);
 }
@@ -2824,31 +2827,45 @@ function edSave() {
   if (ok) ED.dirty = false;
   return ok;
 }
-// Motivo (clave de texto) por el que no se puede avanzar ni probar; null si se puede. Las tareas siguientes añaden sus requisitos por paso.
+// Motivo (clave de texto) por el que no se puede avanzar ni probar; null si se puede.
 function edBlock() { return String(ED.level.name || '').trim() ? null : 'ue.name.need'; }
-// Requisito propio de cada paso para pulsar Siguiente (no bloquea Probar). Paso 1: al menos un país propio y uno hostil dentro del encuadre.
+// ¿Está lat/lon dentro del encuadre del paso 1? (el mismo criterio para colocar, tocar países y exigir que todo quede dentro)
+function edInFrame(lat, lon) { const f = LVL.frameBox(ED.level.view, computeH()); return lon >= f[0] && lon <= f[2] && lat >= f[1] && lat <= f[3]; }
+const edOutside = () => ED.level.as.some(a => !edInFrame(a[1], a[2])) || ED.level.sites.some(q => !edInFrame(q[0], q[1]));
+// ¿Hay mar en el encuadre? Se memoriza junto al teatro (≈ 5–8 ms en el peor caso con span 14). null mientras no hay mapa mundial.
+function edWater() { if (!window.C2_WORLD) return null; edTheater(); if (edTc.water === undefined) edTc.water = LVL.hasWater(edTc.T); return edTc.water; }
+// El DDG necesita mar y un puerto (true/false; null si aún no se sabe). Si deja de cumplirse, la partida lo ignora (userLevel).
+function edNaval() { if (!ED.level.as.some(a => a[0] === 'port')) return false; return edWater(); }
+const edDefs = () => ED.level.def.filter(d => d !== 'ship' || edNaval() !== false);   // defensas que de verdad estarán en la partida
+// Requisito propio de cada paso para pulsar Siguiente. Paso 1: al menos un país propio y uno hostil dentro del encuadre.
 function edStepBlock(s) {
-  if (s === 2) return ED.level.as.some(a => a[0] === 'capital') && ED.level.sites.length ? null : 'ue.bases.need';   // paso 2: un cuartel general y un sitio de lanzamiento
+  if (s === 2) return !(ED.level.as.some(a => a[0] === 'capital') && ED.level.sites.length) ? 'ue.bases.need' : edOutside() ? 'ue.bases.outside' : null;   // paso 2: cuartel general y sitio, todo dentro del encuadre
   if (s === 3) return ED.level.waves.some(w => !(w.d || w.x || w.c || w.b)) ? 'ue.wave.empty' : null;   // paso 3: ninguna oleada vacía
+  if (s === 4) return edDefs().length ? null : 'ue.def.need';   // paso 4: al menos una defensa
   if (s !== 1) return null;
   const n = LVL.sidesInFrame(ED.level, window.C2_WORLD, computeH());
   return n.f && n.h ? null : 'ue.area.needSides';
 }
+// Probar exige los mínimos de todos los pasos (el del paso 1 solo se puede comprobar con el mapa mundial cargado).
+function edTestBlock() {
+  return edBlock() || (window.C2_WORLD ? edStepBlock(1) : null) || edStepBlock(2) || edStepBlock(3) || edStepBlock(4) || (LVL.validateLevel(ED.level) ? null : 'ue.test.incomplete');
+}
+let edRefresh = null;   // repinta el estado de Siguiente/Probar del editor en pantalla (agrupado por fotograma)
+const edPing = () => { ED.dirty = true; if (edRefresh) edRefresh(); };
 /* Paso 1: área. El mundo (equirectangular, con la misma escala vertical que el juego) se mueve bajo un encuadre fijo
  * del aspecto del mapa de juego (1000 × computeH()). Arrastrar desplaza, rueda/pellizco cambian span (vía clampView);
  * un toque sobre un país dentro del encuadre rota neutral → propio → hostil → neutral. Nunca se dibujan nombres. */
 let EDM = null;   // { cv, draw } del mapa del paso 1 mientras está en pantalla
 const ED_CYCLE = { f: 'h', h: undefined };
-function edSetView(v) { if (!ED) return null; ED.level.view = LVL.clampView(v); ED.dirty = true; if (EDM) EDM.draw(); return ED.level.view; }
+function edSetView(v) { if (!ED) return null; ED.level.view = LVL.clampView(v); edPing(); if (EDM) EDM.draw(); return ED.level.view; }
 function edTapLatLon(lat, lon) {
   if (!ED || !window.C2_WORLD) return null;
-  const f = LVL.frameBox(ED.level.view, computeH());
-  if (lon < f[0] || lon > f[2] || lat < f[1] || lat > f[3]) return null;   // solo dentro del encuadre
+  if (!edInFrame(lat, lon)) return null;   // solo dentro del encuadre
   const id = LVL.countryAt(window.C2_WORLD, lat, lon);
   if (id === null) return null;
   const sides = ED.level.sides || (ED.level.sides = {}), nx = id in sides ? ED_CYCLE[sides[id]] : 'f';
   if (nx) sides[id] = nx; else delete sides[id];
-  ED.dirty = true; if (EDM) EDM.draw();
+  edPing(); if (EDM) EDM.draw();
   return nx || null;
 }
 function edStep1(body) {
@@ -2995,10 +3012,11 @@ function edPlace(tool, lat, lon) {
   if (!ED || !window.C2_WORLD || !isFinite(lat) || !isFinite(lon)) return false;
   lat = Math.round(lat * 100) / 100; lon = Math.round(lon * 100) / 100;   // la misma precisión que guarda validateLevel
   const { T, H, proj } = edTheater(), L = ED.level, LM = LVL.LIMITS, p = proj(lat, lon);
-  if (p[0] < 0 || p[0] > 1000 || p[1] < 0 || p[1] > H) return false;   // solo dentro del encuadre
-  if (tool === 'erase') {
+  if (tool !== 'erase' && !edInFrame(lat, lon)) return false;   // solo dentro del encuadre
+  if (tool === 'erase') {   // Borrar también alcanza lo que quedó fuera al mover la vista: se dibuja (y se toca) en el borde del encuadre
     let best = null, bd = ED_ERASE_R;
-    const near = (q, hit) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d <= bd) { bd = d; best = hit; } };
+    const edge = q => [clamp(q[0], 0, 1000), clamp(q[1], 0, H)], pe = edge(p);
+    const near = (q, hit) => { q = edge(q); const d = Math.hypot(q[0] - pe[0], q[1] - pe[1]); if (d <= bd) { bd = d; best = hit; } };
     L.as.forEach((a, i) => near(proj(a[1], a[2]), ['a', i]));
     L.sites.forEach((s, i) => near(proj(s[0], s[1]), ['s', i]));
     if (!best) return false;
@@ -3015,7 +3033,7 @@ function edPlace(tool, lat, lon) {
     L.as.push([tool, lat, lon]);
     if (s === 'h') edToast('ue.warn.side');   // base propia en tierra hostil: se permite, pero avisa
   } else return false;
-  ED.dirty = true;
+  edPing();
   if (EDB) { EDB.draw(); EDB.goal(); }
   return true;
 }
@@ -3091,7 +3109,8 @@ function edBasesMap(cv) {
     }
     c.textAlign = 'center'; c.textBaseline = 'middle';
     const sym = (p, glyph, col, lab) => {
-      const x = X(p), y = Y(p);
+      const m = 9, x = clamp(X(p), ox + m, ox + 1000 * s - m), y = clamp(Y(p), m, H * s - m);   // fuera del encuadre: en el borde, con aro discontinuo
+      if (x !== X(p) || y !== Y(p)) { c.save(); c.setLineDash([3, 3]); c.lineWidth = 1.5; c.strokeStyle = '#ff5a5a'; c.beginPath(); c.arc(x, y, 11, 0, Math.PI * 2); c.stroke(); c.restore(); }
       c.font = '700 17px ' + getComputedStyle(document.body).fontFamily; c.lineWidth = 3; c.strokeStyle = 'rgba(2,5,8,.9)';
       c.strokeText(glyph, x, y); c.fillStyle = col; c.fillText(glyph, x, y);
       if (lab) { c.font = '700 10px monospace'; c.strokeText(lab, x + 11, y - 9); c.fillText(lab, x + 11, y - 9); }
@@ -3113,7 +3132,7 @@ function edBasesMap(cv) {
     const p = pos(e); t0 = null;
     if (!ED || !window.C2_WORLD) return;
     const { T, H } = edTheater(), mx = (p[0] - ox) / s, my = p[1] / s;
-    if (mx < 0 || mx > 1000 || my < 0 || my > H) return;
+    if (edTool !== 'erase' && (mx < 0 || mx > 1000 || my < 0 || my > H)) return;   // Borrar admite los márgenes (símbolos en el borde)
     edPlace(edTool, T.latC - (my - H / 2) / T.ky, T.lonC + (mx - 500) / T.kx);   // proyección inversa de loadTheater
   };
   fit(); paint();
@@ -3136,7 +3155,7 @@ function edWave(i, patch) {
   if ('s' in patch) { const s = Math.round(+patch.s); w.s = s >= 0 && s < ED.level.sites.length ? s : -1; }
   if ('st' in patch) w.st = patch.st ? 1 : 0;
   W.sort((a, b) => a.t - b.t);   // estable: a igual hora conserva el orden
-  ED.wi = W.indexOf(w); ED.dirty = true;
+  ED.wi = W.indexOf(w); edPing();
   if (EDW) EDW.render();
   return true;
 }
@@ -3144,14 +3163,14 @@ function edWaveAdd(copy, dt) {
   const W = ED.level.waves, LM = LVL.LIMITS;
   if (W.length >= LM.maxWaves) return false;
   const src = copy || W[W.length - 1], w = Object.assign({}, src, { t: clamp(src.t + dt, LM.tMin, LM.tMax) });
-  W.push(w); W.sort((a, b) => a.t - b.t); ED.wi = W.indexOf(w); ED.dirty = true;
+  W.push(w); W.sort((a, b) => a.t - b.t); ED.wi = W.indexOf(w); edPing();
   if (EDW) EDW.render();
   return true;
 }
 function edWaveDel() {
   const W = ED.level.waves;
   if (W.length <= 1) return false;
-  W.splice(edWaveSel(), 1); ED.dirty = true;
+  W.splice(edWaveSel(), 1); edPing();
   if (EDW) EDW.render();
   return true;
 }
@@ -3183,7 +3202,37 @@ function edStep3(body) {
   EDW = { render };
   render();
 }
-function edStep4(body) { body.innerHTML = '<p class="sub">' + tr('ue.step.soon') + '</p>'; }
+/* Paso 4: arsenal. Créditos (de 20 en 20), ingresos (de 0,2 en 0,2), defensas permitidas y aviones (0..6 por tipo).
+ * El DDG necesita mar en el encuadre y un puerto; los aviones, una base aérea. Si falta, se desactivan con su aviso
+ * y lo guardado se conserva pero la partida lo ignora (userLevel). */
+function edStep4(body) {
+  const LM = LVL.LIMITS;
+  const stp = (attr, id, label, v, min, max, off, txt) => '<div class="opt ue-wrow"><span>' + label + '</span><div class="ue-stp"><button class="pbtn" data-' + attr + '="' + id + '" data-d="-1" aria-label="-"' + (off || v <= min ? ' disabled' : '') + '>‹</button><b>' + (txt || v) + '</b><button class="pbtn" data-' + attr + '="' + id + '" data-d="1" aria-label="+"' + (off || v >= max ? ' disabled' : '') + '>›</button></div></div>';
+  function render() {
+    if (!body.isConnected || !ED) return;
+    const L = ED.level, base = L.as.some(a => a[0] === 'airbase'), naval = edNaval();   // naval: null mientras carga el mapa mundial
+    body.innerHTML = stp('ar', 'cr', tr('br.credits'), L.cr, LM.crMin, LM.crMax) + stp('ar', 'inc', tr('ue.ar.inc'), L.inc, LM.incMin, LM.incMax, false, L.inc.toFixed(1)) +
+      '<div class="ue-sec">' + tr('tab.def') + '</div><div class="ue-chips">' + LVL.DEFS.map(d => { const off = d === 'ship' && naval !== true, on = !off && L.def.includes(d); return '<button class="pbtn' + (on ? ' sel' : '') + '" data-def="' + d + '" aria-pressed="' + on + '"' + (off ? ' disabled' : '') + '>' + SAM[d].short + '</button>'; }).join('') + '</div>' +
+      (naval === false ? '<p class="sub ue-warn" id="ue-nowater">' + tr('ue.ddg.noWater') + '</p>' : '') +
+      '<div class="ue-sec">' + tr('tab.air') + '</div>' + (base ? '' : '<p class="sub ue-warn" id="ue-nobase">' + tr('ue.air.noBase') + '</p>') +
+      LVL.FLEET.map(f => stp('fl', f, AIR[f].short, L.fleet[f], LM.fleetMin, LM.fleetMax, !base)).join('');
+    $$('[data-ar]', body).forEach(b => b.onclick = () => {
+      const L = ED.level, d = +b.dataset.d;
+      if (b.dataset.ar === 'cr') L.cr = clamp(Math.round(L.cr + 20 * d), LM.crMin, LM.crMax);
+      else L.inc = Math.round(clamp(L.inc + .2 * d, LM.incMin, LM.incMax) * 10) / 10;
+      edPing(); render();
+    });
+    $$('[data-def]', body).forEach(b => b.onclick = () => {
+      const L = ED.level, on = new Set(L.def), d = b.dataset.def;
+      if (on.has(d)) on.delete(d); else on.add(d);
+      L.def = LVL.DEFS.filter(x => on.has(x));   // orden fijo: activar y desactivar deja el mismo nivel (y el mismo hash)
+      edPing(); render();
+    });
+    $$('[data-fl]', body).forEach(b => b.onclick = () => { const L = ED.level, f = b.dataset.fl; L.fleet[f] = clamp(L.fleet[f] + +b.dataset.d, LM.fleetMin, LM.fleetMax); edPing(); render(); });
+  }
+  render();
+  if (edNaval() === null) loadWorld().then(render, () => {});
+}
 function showEditor(key, step = 1) {
   if (!ED || !key || ED.key !== key) {
     const rec = key ? LVLS.get(key) : null;
@@ -3203,10 +3252,21 @@ function showEditor(key, step = 1) {
   o.firstChild.classList.add('ue-ed');
   const name = $('#ue-name', o), brief = $('#ue-brief', o), hint = $('#ue-hint', o);
   name.value = ED.level.name || ''; brief.value = ED.level.brief || '';
-  const refresh = () => { const why = edBlock(); $('[data-a=next]', o).disabled = !!why; $('[data-a=test]', o).disabled = !!why; hint.textContent = why ? tr(why) : ''; };
-  const leave = then => { if (!edSave()) { hint.textContent = tr('ue.err.store'); return; } then(); };   // entre pasos: si no se guarda, se queda aquí y avisa
+  const tbtn = $('[data-a=test]', o);
+  let hk = null;   // clave del aviso mostrado: los avisos de requisitos se apagan solos al dejar de cumplirse
+  const say = k => { hk = k; hint.textContent = k ? tr(k) : ''; };
+  const refresh = () => {
+    if (!hint.isConnected || !ED) return;
+    const why = edBlock(), tw = why || edTestBlock();
+    $('[data-a=next]', o).disabled = !!why; tbtn.disabled = !!why;
+    tbtn.setAttribute('aria-disabled', String(!!tw)); tbtn.classList.toggle('off', !!tw); tbtn.title = tw ? tr(tw) : '';   // pulsarlo explica qué falta
+    if (why) say(why); else if (hk && hk !== 'ue.err.store' && hk !== 'ue.area.fail' && hk !== tw && hk !== edStepBlock(s)) say(null);
+  };
+  let rq = 0;
+  edRefresh = () => { if (!rq) rq = requestAnimationFrame(() => { rq = 0; refresh(); }); };
+  const leave = then => { if (!edSave()) { say('ue.err.store'); return; } then(); };   // entre pasos: si no se guarda, se queda aquí y avisa
   const exit = () => showUserLevels('mine', edSave() ? '' : tr('ue.err.store'));   // salir nunca queda bloqueado por el almacenamiento
-  name.oninput = () => { ED.level.name = name.value.slice(0, LVL.LIMITS.name); ED.dirty = true; refresh(); };
+  name.oninput = () => { ED.level.name = name.value.slice(0, LVL.LIMITS.name); ED.dirty = true; refresh(); };   // al momento: el aviso del nombre no espera al fotograma
   brief.oninput = () => { ED.level.brief = brief.value.slice(0, LVL.LIMITS.brief); ED.dirty = true; };
   $('[data-a=brief]', o).onclick = e => { const open = brief.classList.toggle('hidden') === false; e.currentTarget.setAttribute('aria-expanded', String(open)); if (open) brief.focus(); };
   EDW = null;
@@ -3214,21 +3274,28 @@ function showEditor(key, step = 1) {
   $('[data-a=back]', o).onclick = () => s > 1 ? leave(() => showEditor(ED.key, s - 1)) : exit();
   const next = () => {
     if (!hint.isConnected) return;   // el editor ya no está en pantalla (p. ej. el mundo tardó en cargar)
-    const why = edStepBlock(s); if (why) { hint.textContent = tr(why); return; }
+    const why = edStepBlock(s); if (why) { say(why); return; }
     if (s < ED_STEPS) leave(() => showEditor(ED.key, s + 1)); else exit();
   };
+  const withWorld = go => { if (window.C2_WORLD) go(); else loadWorld().then(go, () => { if (hint.isConnected) say('ue.area.fail'); }); };   // el requisito del área necesita el mapa mundial
   $('[data-a=next]', o).onclick = () => {
     if (edBlock()) return refresh();
-    if (s === 1 && !window.C2_WORLD) loadWorld().then(next, () => { hint.textContent = tr('ue.area.fail'); });   // el requisito del área necesita el mapa mundial
-    else next();
+    if (s === 1) withWorld(next); else next();
   };
-  $('[data-a=test]', o).onclick = () => {
+  // Probar: desde cualquier paso, con los mínimos de todos. Guarda la versión saneada (canónica) y juega exactamente esa,
+  // para que una victoria tenga el mismo hash que lo guardado (markWon) y cualquier edición posterior lo cambie.
+  tbtn.onclick = () => {
     if (edBlock()) return refresh();
-    if (!LVL.validateLevel(ED.level)) { hint.textContent = tr('ue.test.incomplete'); return; }
-    edSave();   // sin almacenamiento se juega igual desde memoria
-    startUserLevel(JSON.parse(JSON.stringify(ED.level)), { key: ED.key, back: 'editor' });   // copia: la partida no comparte objeto con el editor
+    withWorld(() => {
+      if (!hint.isConnected || !ED) return;
+      const why = edTestBlock(); if (why) { say(why); return; }
+      ED.level = LVL.validateLevel(ED.level); ED.dirty = true;
+      edSave();   // sin almacenamiento se juega igual desde memoria
+      startUserLevel(JSON.parse(JSON.stringify(ED.level)), { key: ED.key, back: 'editor' });   // copia: la partida no comparte objeto con el editor
+    });
   };
   refresh();
+  if (!window.C2_WORLD) loadWorld().then(edRefresh, () => {});   // Probar comprueba el área y el mar con el mapa mundial
 }
 function showModeBrief(cfg) {
   const lv = buildModeLevel(cfg), p = progress();

@@ -781,3 +781,8 @@ html[data-info-density="focused"] #event-drawer #log>div:not(.bad):not(.warn){di
 .ue-wrow{align-items:center}.ue-stp{display:flex;align-items:center;gap:6px}.ue-stp b{min-width:34px;text-align:center;font:700 16px var(--mono)}
 .ue-stp .pbtn{width:48px;min-height:44px;margin:0;padding:0;text-align:center;font-size:22px}.ue-stp .pbtn[disabled]{opacity:.35}
 #ue-w-st{width:auto;min-width:64px;min-height:44px;margin:0;text-align:center}
+.ue-ed .big.off{opacity:.45}
+.ue-sec{margin:12px 0 4px;font:600 12px var(--mono);letter-spacing:.08em;color:var(--dim)}
+.ue-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:4px}
+.ue-chips .pbtn{margin:0;min-width:0;min-height:44px;padding:6px 4px;text-align:center;font-size:12.5px}.ue-chips .pbtn[disabled]{opacity:.35}
+.ue-warn{color:var(--amber);margin:4px 0;font-size:13px}

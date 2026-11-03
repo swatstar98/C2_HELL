@@ -230,7 +230,7 @@ test('user levels list: received rows, share lock, edit copy', async () => {
 });
 test('editor: steps save, Test play goes back to the editor', async () => {
   const pg = await page('lang=en&nointro');
-  const r = await pg.evaluate(L => { const A = __C2; A.LVLS.put({ key: 'ke', origin: 'mine', level: L, wonHash: null, best: null }); A.showEditor('ke'); return document.querySelector('#overlay .ue-step').textContent; }, ulvl());
+  const r = await pg.evaluate(L => { const A = __C2; A.LVLS.put({ key: 'ke', origin: 'mine', level: L, wonHash: null, best: null }); A.showEditor('ke'); return document.querySelector('#overlay .ue-step').textContent; }, ulvl({ view: [40, -3.7, 12] }));   // todo dentro del encuadre (Probar lo exige)
   assert.match(r, /1 \/ 4/);
   await pg.fill('#ue-name', 'Renamed'); await pg.click('#overlay [data-a=next]');
   assert.match(await pg.evaluate(() => document.querySelector('#overlay .ue-step').textContent), /2 \/ 4/);
@@ -482,6 +482,120 @@ test('source picker lists sites', async () => {
   assert.equal(await pg.evaluate(() => __C2.ED.level.waves[0].s), -1, 'su sitio se borró: vuelve a Cualquiera');
   await pg.click('#overlay #ue-w-st');
   assert.equal(await pg.evaluate(() => __C2.ED.level.waves[0].st), 1);
+  noErrs(pg); await pg.context().close();
+});
+// ---- editor, paso 4: arsenal y bucle de prueba ----
+// ULVL con un encuadre algo mayor (span 12): todos sus activos, rampas y ambos bandos caben dentro con el alto de mapa de las pruebas
+const ulvlEd = o => ulvl(Object.assign({ view: [40, -3.7, 12] }, o));
+const edHint = pg => pg.evaluate(() => document.getElementById('ue-hint').textContent);
+const edOpen = async (pg, L, step, key = 'kw') => {
+  await pg.evaluate(({ L, step, key }) => { __C2.LVLS.put({ key, origin: 'mine', level: L, wonHash: null, best: null }); __C2.showEditor(key, step); }, { L, step, key });
+  await pg.evaluate(() => __C2.loadWorld());
+};
+const testPlay = async pg => { await pg.click('#overlay [data-a=test]'); await pg.waitForFunction(() => __C2.G && __C2.G.mode === 'user'); await pg.evaluate(() => { __C2.G.demo = false; }); };
+const rowShare = pg => pg.evaluate(() => { __C2.showUserLevels(); return document.querySelector('#overlay .ue-row[data-key=kw] [data-r=share]').disabled; });
+test('ddg needs water and port', async () => {
+  const pg = await page('lang=en&nointro');
+  const inland = [50, 15, 3];   // Chequia: sin mar en el encuadre
+  assert.equal(await pg.evaluate(async v => { await __C2.loadWorld(); const L = window.C2_LEVEL; return L.hasWater(L.worldTheater({ view: v, sides: {} }, window.C2_WORLD, 1500)); }, inland), false);
+  await edOpen(pg, ulvlEd({ view: inland }), 4);
+  const r = await pg.evaluate(() => ({ chip: document.querySelector('#overlay [data-def=ship]').disabled, hint: document.getElementById('ue-nowater').textContent, want: __C2.tr('ue.ddg.noWater') }));
+  assert.deepEqual([r.chip, r.hint], [true, r.want]);
+  await edOpen(pg, ulvlEd({ as: [['capital', 40.42, -3.7], ['airbase', 37.4, -5.9]] }), 4, 'kn');   // costa, pero sin puerto
+  assert.equal(await pg.evaluate(() => document.querySelector('#overlay [data-def=ship]').disabled), true, 'sin puerto: DDG desactivado');
+  await edOpen(pg, ulvlEd(), 4, 'kp');   // con mar y puerto
+  const ok = await pg.evaluate(() => ({ chip: document.querySelector('#overlay [data-def=ship]').disabled, hint: !!document.getElementById('ue-nowater') }));
+  assert.deepEqual(ok, { chip: false, hint: false });
+  await pg.click('#overlay [data-def=ship]');
+  assert.deepEqual(await pg.evaluate(() => __C2.ED.level.def), ['gun', 'shorad', 'mrad', 'ship', 'radar'], 'orden canónico de defensas');
+  await pg.click('#overlay [data-def=ship]');
+  assert.deepEqual(await pg.evaluate(() => __C2.ED.level.def), ['gun', 'shorad', 'mrad', 'radar']);
+  // un nivel guardado con DDG sin puerto: la partida no lo ofrece
+  const sam = await pg.evaluate(L => [...__C2.userLevel({ level: L }).allow.sam], ulvlEd({ as: [['capital', 40.42, -3.7]], def: ['gun', 'ship'] }));
+  assert.deepEqual(sam, ['gun']);
+  noErrs(pg); await pg.context().close();
+});
+test('arsenal steppers and aircraft need an airbase', async () => {
+  const pg = await page('lang=en&nointro');
+  await edOpen(pg, ulvlEd(), 4);
+  await pg.click('#overlay [data-ar=cr][data-d="1"]'); await pg.click('#overlay [data-ar=inc][data-d="1"]');
+  await pg.click('#overlay [data-fl=f15e][data-d="1"]'); await pg.click('#overlay [data-fl=f16][data-d="-1"]');
+  assert.deepEqual(await pg.evaluate(() => { const L = __C2.ED.level; return [L.cr, L.inc, L.fleet.f15e, L.fleet.f16, __C2.ED.dirty]; }), [920, 5.2, 1, 1, true]);
+  await pg.click('#overlay [data-def=gun]'); await pg.click('#overlay [data-def=shorad]'); await pg.click('#overlay [data-def=mrad]'); await pg.click('#overlay [data-def=radar]');
+  assert.deepEqual(await pg.evaluate(() => __C2.ED.level.def), []);
+  await pg.click('#overlay [data-a=next]');
+  assert.equal(await edHint(pg), await pg.evaluate(() => __C2.tr('ue.def.need')), 'al menos una defensa');
+  await edOpen(pg, ulvlEd({ as: [['capital', 40.42, -3.7], ['port', 39.47, -0.38]] }), 4, 'kb');   // sin base aérea
+  const r = await pg.evaluate(() => ({ dis: [...document.querySelectorAll('#overlay [data-fl]')].every(b => b.disabled), hint: document.getElementById('ue-nobase').textContent, want: __C2.tr('ue.air.noBase'), n: document.querySelectorAll('#overlay [data-fl]').length }));
+  assert.deepEqual([r.dis, r.hint, r.n], [true, r.want, 12]);
+  assert.deepEqual(await pg.evaluate(() => __C2.ED.level.fleet.f16), 2, 'el valor guardado se conserva (la partida lo ignora)');
+  noErrs(pg); await pg.context().close();
+});
+test('test play gating explains the first missing item', async () => {
+  const pg = await page('lang=en&nointro');
+  await pg.evaluate(() => { __C2.showEditor(); __C2.showEditor(__C2.ED.key, 3); });
+  await pg.evaluate(() => __C2.loadWorld());
+  const why = async key => { await pg.click('#overlay [data-a=test]', { force: true });   // aria-disabled: se puede pulsar y explica qué falta
+    await pg.waitForTimeout(50); return { hint: await edHint(pg), want: await pg.evaluate(k => __C2.tr(k), key), user: await pg.evaluate(() => !!(__C2.G && __C2.G.mode === 'user')) }; };
+  const chk = async key => { const r = await why(key); assert.deepEqual([r.hint, r.user], [r.want, false], key); };
+  await pg.waitForFunction(() => document.querySelector('#overlay [data-a=test]').getAttribute('aria-disabled') === 'true');
+  await chk('ue.area.needSides');
+  await pg.evaluate(() => { const A = __C2; A.edTapLatLon(40, -3.7); A.edTapLatLon(35.2, -5.5); A.edTapLatLon(35.2, -5.5); });   // España propia, Marruecos hostil
+  await chk('ue.bases.need');
+  await pg.evaluate(() => { const A = __C2; A.edPlace('capital', 40.42, -3.7); A.edPlace('site', 36, -4); });
+  await pg.evaluate(() => __C2.edWave(0, { d: 0 }));
+  await chk('ue.wave.empty');
+  await pg.evaluate(() => { __C2.edWave(0, { d: 2 }); __C2.ED.level.def = []; });
+  await chk('ue.def.need');
+  await pg.evaluate(() => { __C2.ED.level.def = ['gun']; __C2.edSetView([37, -9, 6]); });   // España y Marruecos siguen dentro; el cuartel general y la rampa quedan fuera
+  await chk('ue.bases.outside');
+  await pg.evaluate(() => __C2.edSetView([40, -3.7, 10]));
+  await pg.waitForFunction(() => document.querySelector('#overlay [data-a=test]').getAttribute('aria-disabled') === 'false');
+  await testPlay(pg);
+  noErrs(pg); await pg.context().close();
+});
+test('out-of-frame symbols: erase reaches them, Next and Test play wait', async () => {
+  const pg = await page('lang=en&nointro'); await edBases(pg, { 724: 'f', 504: 'h' });
+  await pg.evaluate(() => { const A = __C2; A.edPlace('capital', 40.42, -3.7); A.edPlace('site', 36, -4); A.edPlace('airbase', 41.6, 0.6); A.edSetView([39, -4.5, 8]); A.showEditor(A.ED.key, 2); });
+  await pg.waitForFunction(() => window.C2_WORLD && document.querySelector('#overlay #ue-cv2'));
+  assert.equal(await pg.evaluate(() => { const f = window.C2_LEVEL.frameBox(__C2.ED.level.view, 1100); return 0.6 > f[2]; }), true, 'la base aérea quedó fuera');
+  await pg.click('#overlay [data-a=next]');
+  assert.equal(await edHint(pg), await pg.evaluate(() => __C2.tr('ue.bases.outside')));
+  assert.match(await pg.evaluate(() => document.querySelector('#overlay .ue-step').textContent), /2 \/ 4/);
+  await pg.click('#overlay [data-a=test]', { force: true }); await pg.waitForTimeout(50);
+  assert.equal(await edHint(pg), await pg.evaluate(() => __C2.tr('ue.bases.outside')));
+  assert.equal(await pg.evaluate(() => __C2.edPlace('capital', 41.6, 0.6)), false, 'fuera del encuadre no se coloca');
+  assert.equal(await pg.evaluate(() => __C2.edPlace('erase', 41.6, 0.6)), true, 'Borrar alcanza un símbolo fuera del encuadre');
+  assert.deepEqual(await pg.evaluate(() => __C2.ED.level.as.map(a => a[0])), ['capital']);
+  await pg.click('#overlay [data-a=next]');
+  assert.match(await pg.evaluate(() => document.querySelector('#overlay .ue-step').textContent), /3 \/ 4/);
+  noErrs(pg); await pg.context().close();
+});
+test('test play then win unlocks share', async () => {
+  const pg = await page('lang=en&nointro');
+  await edOpen(pg, ulvlEd(), 4);
+  await pg.evaluate(() => { __C2.ED.level.view = [40, -3.7, 12.000001]; __C2.ED.dirty = true; });   // sin sanear: Probar guarda y juega la versión canónica
+  await testPlay(pg);
+  const canon = await pg.evaluate(() => { const L = window.C2_LEVEL, A = __C2, rec = A.LVLS.get('kw'); return { ed: L.hashLevel(A.ED.level) === L.hashLevel(rec.level), game: L.hashLevel(A.G.cfg.level) === L.hashLevel(rec.level), view: rec.level.view[2] }; });
+  assert.deepEqual(canon, { ed: true, game: true, view: 12 });
+  await pg.evaluate(() => __C2.endLevel(true));   // el camino real: endLevel marca el final y llama a endMode
+  await pg.waitForSelector('#overlay [data-a=share]', { timeout: 15000 });
+  assert.equal(await rowShare(pg), false, 'ganada: se puede compartir');
+  await pg.evaluate(() => __C2.showEditor('kw', 3));
+  await pg.click('#overlay [data-st=d][data-d="1"]');
+  await pg.click('#overlay [data-a=next]'); await pg.click('#overlay [data-a=next]');   // guarda al cambiar de paso; Hecho vuelve a la lista
+  assert.equal(await rowShare(pg), true, 'editada: vuelve a bloquearse');
+  noErrs(pg); await pg.context().close();
+});
+test('loss keeps share locked', async () => {
+  const pg = await page('lang=en&nointro');
+  await edOpen(pg, ulvlEd(), 2);
+  await testPlay(pg);
+  await pg.evaluate(() => __C2.endLevel(false));
+  await pg.waitForSelector('#overlay [data-a=retry]', { timeout: 5000 });
+  assert.equal(await pg.evaluate(() => !!document.querySelector('#overlay [data-a=share]')), false);
+  assert.equal(await rowShare(pg), true);
+  assert.equal(await pg.evaluate(() => __C2.LVLS.get('kw').wonHash), null);
   noErrs(pg); await pg.context().close();
 });
 

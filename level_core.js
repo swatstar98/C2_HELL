@@ -437,7 +437,7 @@
     return { list, get, put, remove, duplicate, importLevel, editCopy, markWon, canShare, recordBest };
   }
 
-  const api = { LIMITS, blankLevel, validateLevel, canon, hashLevel, encodeLevel, decodeLevel, clampView, worldTheater, pointSide, countryAt, frameBox, sidesInFrame, unwrapRing, isCoast, hasWater, makeStore };
+  const api = { LIMITS, DEFS, FLEET, blankLevel, validateLevel, canon, hashLevel, encodeLevel, decodeLevel, clampView, worldTheater, pointSide, countryAt, frameBox, sidesInFrame, unwrapRing, isCoast, hasWater, makeStore };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.C2_LEVEL = api;
 })();
