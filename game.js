@@ -378,7 +378,7 @@ function goalProgress() {   // 0..1
 }
 function goalTick(dt) {
   const g = G.goal; if (!g || G.over) return;
-  if (g.t === 'evac') { const a = goalAsset(g); if (a.hp <= 0) { G.goalFail = 'evac'; return; } g.p = Math.min(g.n || 100, g.p + (g.n || 100) / (g.T || 200) * clamp(a.hp / 70, 0, 1) * dt); }
+  if (g.t === 'evac') { const a = goalAsset(g); if (a.hp <= 0) { G.goalFail = 'evac'; return; } g.p = Math.min(g.n || 100, g.p + (g.n || 100) / (g.T || 200) * (G.mode === 'user' && G.waveIdx >= G.lv.waves.length && !G.pending.length && !G.threats.length ? 1 : clamp(a.hp / 70, 0, 1)) * dt); }   // nivel de jugador en la espera final (sin amenazas): ritmo completo, los activos no se curan
   else if (g.t === 'keep') { const a = goalAsset(g); if (a.hp < g.min) G.goalFail = 'keep'; }
 }
 function goalText() {

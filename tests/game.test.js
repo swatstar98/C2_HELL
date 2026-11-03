@@ -744,6 +744,23 @@ test('user level: Evacuate is winnable in a short level (T follows the last wave
   assert.deepEqual([r.over, r.fail, r.pAtEnd >= 100, r.win], [true, null, true, true], JSON.stringify(r));
   noErrs(pg); await pg.context().close();
 });
+test('user level: evac end hold advances at full rate once threats are gone (low hp still wins; hp 0 fails)', async () => {
+  const pg = await page('lang=en&nointro');
+  const run = async hp => pg.evaluate(async ({ L, hp }) => {
+    const A = __C2; await A.startUserLevel(L, {}); const G = A.G; G.demo = false; A.startOps(1);
+    let i = 0, t0 = null;
+    while (!G.over && i++ < 20000) {
+      A.step(1 / 20); G.threats.forEach(t => { t.alive = false; });
+      if (G.waveIdx >= L.waves.length && !G.pending.length) { if (t0 === null) t0 = G.t; G.assets[1].hp = hp; }   // tras la última oleada, el activo queda tocado
+    }
+    return { T: G.goal.T, over: G.over, fail: G.goalFail, win: G.over && !G.goalFail, dt: t0 === null ? null : G.t - t0, p: G.goal.p };
+  }, { L: ulvl({ goal: { t: 'evac', a: 1 }, waves: [10, 60, 110].map((t, i) => ({ t, d: 4 + 2 * i, x: 0, c: 0, b: 0, s: -1, st: 0 })) }), hp });
+  const lo = await run(2);
+  assert.ok(lo.over && lo.win && lo.dt !== null && lo.dt <= lo.T + 30, 'hp bajo: gana a ritmo completo ' + JSON.stringify(lo));
+  const z = await run(0);
+  assert.deepEqual([z.over, z.fail], [true, 'evac'], 'hp 0 sigue fallando ' + JSON.stringify(z));
+  noErrs(pg); await pg.context().close();
+});
 test('editor: Strike / Ace without an airbase warns that they need aircraft', async () => {
   const pg = await page('lang=en&nointro');
   await edOpen(pg, ulvlEd({ as: [['capital', 40.42, -3.7]], goal: { t: 'strike', n: 1 } }), 2);
