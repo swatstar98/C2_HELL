@@ -1654,7 +1654,8 @@ function step(dt) {
   if (!G.over && (capital().hp <= 0 || ig < 25)) endLevel(false);
   else if (!G.over && G.goalFail) endLevel(false);
   else if (!G.over && G.waveIdx >= G.lv.waves.length && !G.pending.length && !G.threats.length) {
-    G.endTimer += dt;
+    if (G.mode === 'user' && G.goal && G.goal.t === 'evac' && goalProgress() < 1) G.endTimer = 0;   // nivel de jugador: se espera a que termine la evacuación
+    else G.endTimer += dt;
     if (G.endTimer > 1.5) { if (G.goal && G.goal.t !== 'keep' && goalProgress() < 1) G.goalFail = G.goal.t; endLevel(!G.goalFail); }
   }
 }
@@ -2748,8 +2749,16 @@ function userLevel(cfg) {
   const naval = L.as.some(a => a[0] === 'port') && LVL.hasWater(tobj), def = L.def.filter(d => d !== 'ship' || naval);   // el DDG necesita mar y un puerto
   const waves = L.waves.map(w => ({ t: w.t, items: UE_KIND.filter(q => w[q[0]] > 0).map(q => ({ kind: q[1], count: w[q[0]] })), site: w.s, stealth: !!w.st }));
   return { diff: 'normal', weather: L.wx, evasive: 0, events: [], rule: null, endless: false, pmMul: 0, n: 99, theater: 0, tobj, name: esc(L.name), waves, spawnWin: 236,   // name va escapado: se pinta con innerHTML (pausa, victoria)
-    nSites: L.sites.length, siteList: L.sites.map((p, i) => [tr('ue.site', { n: i + 1 }), p[0], p[1]]), goal: L.goal ? Object.assign({}, L.goal) : null, lim: 1,
+    nSites: L.sites.length, siteList: L.sites.map((p, i) => [tr('ue.site', { n: i + 1 }), p[0], p[1]]), goal: userGoal(L), lim: 1,
     credits: L.cr, income: L.inc, siteDef: .05, fleet, allow: { sam: new Set(def), air: new Set(Object.keys(fleet)) }, user: { key: cfg.key || null, name: L.name } };
+}
+// Evacuar: la duración (T) se ajusta a la última oleada (+40 s, entre 60 y 200 s) en vez de los 200 s por defecto,
+// que en un nivel corto no daba tiempo; y la partida no se cierra mientras la evacuación siga en marcha (step).
+function userGoal(L) {
+  if (!L.goal) return null;
+  const g = Object.assign({}, L.goal);
+  if (g.t === 'evac') g.T = clamp(L.waves[L.waves.length - 1].t + 40, 60, 200);
+  return g;
 }
 async function startUserLevel(level, opts) { await loadWorld(); newGame(1, { mode: 'user', level, ...opts }); }
 function endUser(win) {
@@ -3137,7 +3146,8 @@ function edPlace(tool, lat, lon) {
 function edGoalHtml() {
   const L = ED.level, g = L.goal || { t: 'survive' }, dis = { keep: !L.as.length, evac: !L.as.length, strike: !L.sites.length }, num = {};
   let h = '<div class="ue-goalrow"><span>' + tr('ue.goal') + '</span><div class="ue-goals">' + ED_GOALS.map(t => '<button class="pbtn' + (g.t === t ? ' sel' : '') + '" data-goal="' + t + '"' + (dis[t] ? ' disabled' : '') + '>' + tr('ue.goal.' + t) + '</button>').join('') + '</div></div>' +
-    '<p class="sub ue-help">' + tr('ue.goal.d.' + g.t) + '</p>';
+    '<p class="sub ue-help">' + tr('ue.goal.d.' + g.t) + '</p>' +
+    ((g.t === 'strike' || g.t === 'ace') && !L.as.some(a => a[0] === 'airbase') ? '<p class="sub ue-warn" id="ue-needair">' + tr('ue.goal.needAir') + '</p>' : '');   // sin base aérea no hay aviones (userLevel)
   const field = (id, label, min, max, step, v) => '<label class="opt ue-gf"><span>' + label + '</span><input id="' + id + '" type="number" inputmode="numeric" min="' + min + '" max="' + max + '" step="' + step + '" value="' + v + '"></label>';
   if (g.t === 'keep' || g.t === 'evac') h += '<label class="opt ue-gf"><span>' + tr('ue.goal.asset') + '</span><select id="ue-goal-a">' + L.as.map((a, i) => { num[a[0]] = (num[a[0]] || 0) + 1; return '<option value="' + i + '"' + (i === g.a ? ' selected' : '') + '>' + ED_GLYPH[a[0]] + ' ' + tr('ue.as.' + a[0], { n: num[a[0]] }) + '</option>'; }).join('') + '</select></label>';
   if (g.t === 'keep') h += field('ue-goal-min', tr('ue.goal.min'), LVL.LIMITS.keepMin, LVL.LIMITS.keepMax, 5, g.min);
