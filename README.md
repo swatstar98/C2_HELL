@@ -4,7 +4,7 @@ Lite sim de **mando y control antiaéreo** con mecánica de tower defense, para 
 
 - Idiomas: **es, en, fr, de, pt** (es y en son obligatorios en todo lo que se añada).
 - Un único código web (HTML + Canvas 2D + JS puro, **sin framework ni bundler**) que se entrega como PWA, Android e iOS (Capacitor 8).
-- Modos: campaña por teatros, sin fin, reto diario, misiones especiales y **campañas históricas** (PoC: Guerra de Corea, 24 misiones).
+- Modos: campaña por teatros, sin fin, reto diario, misiones especiales **campañas históricas** (PoC: Guerra de Corea, 24 misiones) y **editor de niveles** de jugador (gratis, sin conexión; ver abajo).
 
 > Documentación complementaria: [`DESIGN.md`](DESIGN.md) (diseño y arquitectura en detalle), [`README_DELIVERY.md`](README_DELIVERY.md) (APK/AAB/iOS/tienda/CI), [`PLAYTEST.md`](PLAYTEST.md) (protocolo de pruebas con jugadores), [`hist/img/README.md`](hist/img/README.md) (fotos de archivo y licencias).
 
@@ -57,6 +57,9 @@ audio/mus/         Samples de instrumentos reales (CC0, VSCO 2 CE; ver audio/LIC
 intro.js           Intro de arranque (SVG + CSS + sonido WebAudio, ~5 s, saltable; textos `intro.*` en lang/hist.js)
 i18n.js, lang/*.js  Motor y diccionarios (es, en, fr, de, pt); lang/hist.js = textos de campañas + loader C2_HTR
 maps*.js            Datos geográficos generados (Natural Earth): teatros modernos y mapas históricos
+maps_world.js       Mundo completo para el editor (generado con `npm run world`; carga perezosa, no entra en el arranque)
+level_core.js       Modelo, validación, código compartible, teatro y almacén de los niveles de jugador (sin dependencias del juego; lo usan también los tests)
+vendor/qrcode.js    Generador de QR (solo codifica; sin cámara)
 hist/               Campañas históricas: <id>_core.js, _m1..m4.js, _units.js y traducciones _fr/_de/_pt.js
 config.js           Opcional: endpoint online y tienda (precios de reserva)
 sw.js               Service worker (sube VER al publicar)
@@ -93,6 +96,14 @@ Claves en `lang/<idioma>.js`. Cada clave debe existir al menos en es y en; si fa
 4. Traducciones `hist/<id>_fr|de|pt.js`.
 5. Registrar los scripts en `index.html`, `sw.js` (`FILES`) y, si es de pago, el producto `c2hell_camp_<id>` en `config.js` y en la tienda. `tools/build_www.js` copia `hist/` entero.
 6. Fotos opcionales: `hist/img/manifest.json` + `tools/fetch_hist_photos.js` (solo con licencia verificada; no se muestra ninguna sin crédito).
+
+### Editor de niveles
+- **Abrir**: menú principal → «✎ EDITOR DE NIVELES». Lista tus niveles (crear, editar, copiar, borrar) y los importados.
+- **4 pasos**: 1 ZONA (encuadre del mapa sobre el mundo real y bandos) · 2 BASES Y OBJETIVO (activos, sitios de ataque y meta: sobrevivir, conservar X %, evacuar, atacar, ases) · 3 OLEADAS (hasta 30, con drones, señuelos, crucero y balístico) · 4 ARSENAL (créditos, ingresos, defensas y flota). Se puede **probar** en cualquier momento y volver al mismo paso.
+- **Compartir sin conexión**: cada nivel se exporta como código de texto (`C2L1.…`, JSON comprimido) y como **QR**; se pega o se importa en el otro dispositivo. No hay servidor ni red.
+- **Gratis**: no pasa por la tienda. Los niveles de jugador **no dan recompensas** (ni PM, estrellas, logros, marcadores ni mejoras): solo guardan tu mejor resultado local.
+- **Datos del mundo**: `npm run world` regenera `maps_world.js` (`tools/make_world_map.js`, desde world-atlas). Los ids de país son un esquema congelado: no se reasignan, porque los niveles guardados y los códigos compartidos los referencian.
+- **Fase posterior (no incluida)**: abrir enlaces/archivos `.c2l` con un toque (intent filter / App Links), compartir archivos reales y escanear QR con la cámara.
 
 ### Guardado
 `localStorage`: `c2hell.save` (progreso: estrellas, mejoras, logros, `hist[campaña] = {stars, best, up, cp, aces, rib}`) y `c2hell.lang` aparte. Hay exportar/importar en Ajustes.

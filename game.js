@@ -16,6 +16,7 @@ const sround = x => { const f = Math.floor(x); return f + (LRND() < x - f ? 1 : 
 const mmss = s => { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const mulberry = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const pkOf = (tab, kind) => tab[kind] !== undefined ? tab[kind] : (tab.drone || 0);
+const esc = s => String(s).replace(/[&<>"']/g, ch => '&#' + ch.charCodeAt(0) + ';');   // texto ajeno (niveles de jugador) antes de ir a innerHTML
 
 let ERA = null;   // orden de batalla de la campaña histórica en curso (null = campaña moderna); ERA.str sustituye textos de interfaz
 const tr = (k, p, d) => {
@@ -100,6 +101,17 @@ const BASE_T = 3;   // los 3 primeros teatros se reparten los niveles 1-12 (entr
 const CAMP_N = () => 12 + 4 * Math.max(0, THEATERS.length - BASE_T);
 const theaterOf = n => n <= 12 ? (n - 1) % Math.max(1, Math.min(BASE_T, THEATERS.length)) : Math.min(THEATERS.length - 1, BASE_T + Math.floor((n - 13) / 4));
 let MAP = null;
+// Mundo entero (editor de niveles): maps_world.js es grande, así que se inyecta bajo demanda y la promesa se cachea.
+let worldP = null;
+function loadWorld() {
+  if (window.C2_WORLD) return Promise.resolve(window.C2_WORLD);
+  return worldP || (worldP = new Promise((ok, ko) => {
+    const s = document.createElement('script'); s.src = 'maps_world.js';
+    s.onload = () => window.C2_WORLD ? ok(window.C2_WORLD) : (worldP = null, ko(new Error('world')));
+    s.onerror = () => { worldP = null; ko(new Error('world')); };   // sin conexión: permite reintentar
+    document.head.appendChild(s);
+  }));
+}
 function inPoly(poly, x, y) {
   let c = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -119,10 +131,13 @@ function loadTheater(idx, H) {
     c.vis = k; if (k >= 5) c.lab = [sx / k, sy / k];
   }
   if (!T.real) { const hs = cs.filter(c => c.s === 'h').sort((a, b) => b.vis - a.vis); hs.forEach((c, i) => { c.hostile = i === 0; if (i) c.noLab = true; }); }
+  if (T.id === 'user') {   // nivel de jugador: sin nombres reales; solo «hostil» y «propio» sobre el mayor país visible de cada bando
+    for (const s of ['h', 'f']) { const c = cs.filter(q => q.s === s && q.lab).sort((a, b) => b.vis - a.vis)[0]; if (c) { c.noLab = false; c.own = s === 'f'; } }
+  }
   MAP = { T, proj, countries: cs, land: cs.filter(c => c.s === 'f' || (T.real && c.k)), front: T.front || null };
   return MAP;
 }
-const cname = co => co.hostile ? tr('map.hostile') : I18N.lang === 'es' ? co.es : co.n.toUpperCase();
+const cname = co => co.hostile ? tr('map.hostile') : co.own ? tr('map.own') : I18N.lang === 'es' ? co.es : co.n.toUpperCase();
 const onLand = (x, y) => MAP.land.some(c => c.rings.some(r => inPoly(r, x, y)));
 function computeH() { const w = $('#mapwrap'); const r = w && w.clientWidth ? w.clientHeight / w.clientWidth : 1.5; return clamp(Math.round(1000 * r), 1100, 1800); }
 
@@ -276,19 +291,21 @@ function buzz(ms) {   // en la app nativa se usa el plugin Haptics de Capacitor 
 function newGame(n, cfg) {
   if (view.zoom !== 1) resetZoom();
   cfg = cfg || null;
-  if (cfg && cfg.mode === 'tut') { /* el tutorial es gratis y siempre accesible */ } else if (cfg && cfg.mode === 'hist') { if (histPaid(HIST[cfg.camp], cfg.m)) return showStore(() => showCamp(cfg.camp)); } else if (cfg ? !Store.modes() : !Store.theater(theaterOf(n))) return showStore(showMenu);
+  if (cfg && (cfg.mode === 'tut' || cfg.mode === 'user')) { /* el tutorial y los niveles de jugador son gratis y siempre accesibles */ } else if (cfg && cfg.mode === 'hist') { if (histPaid(HIST[cfg.camp], cfg.m)) return showStore(() => showCamp(cfg.camp)); } else if (cfg ? !Store.modes() : !Store.theater(theaterOf(n))) return showStore(showMenu);
   const lv = cfg ? buildModeLevel(cfg) : makeLevel(n); n = lv.n; coachHide();
   applyEra(cfg && cfg.mode === 'hist' ? HIST[cfg.camp].era : null); retextStatic();
-  const up = cfg && cfg.mode === 'hist' ? Object.assign({}, histGet(cfg.camp).h.up) : (progress().up || {});   // cada campaña histórica tiene sus propias mejoras (save.hist[id].up)
+  const up = cfg && cfg.mode === 'hist' ? Object.assign({}, histGet(cfg.camp).h.up) : cfg && cfg.mode === 'user' ? {} : (progress().up || {});   // cada campaña histórica tiene sus propias mejoras (save.hist[id].up); los niveles de jugador, ninguna
   loadTheater(lv.tobj || lv.theater, computeH()); resize();
   G = { up, n, lv, mode: cfg ? cfg.mode : 'camp', cfg, hist: cfg && cfg.mode === 'hist' ? { camp: cfg.camp, m: cfg.m } : null, noteIdx: 0, t: 0, speed: 0, phase: 'prep', over: false, endTimer: 0, credits: Math.round(lv.credits * (1 + .1 * (up.budget || 0))), id: 1, waveIdx: 0, plannedAir: [],
         assets: [], units: [], sites: [], threats: [], pending: [], missiles: [], fx: [], air: [], sel: null, buyBase: null, armQueue: [], armResponse: null,
         stats: { kills: 0, leaked: 0, fired: 0, spent: 0, value: 0, armInterceptBonus: 0, airLost: 0, strikes: 0, spentCredits: 0, evaded: 0,
           killKind: {}, armLost: 0, streak: 0, bestStreak: 0, cleanWaves: 0, detSum: 0, detN: 0, earlySite: false, sitesKilled: 0, sorties: 0, jams: 0, ordersOk: 0 } };
   SND.syncAmbience();
+  const ueN = {};   // niveles de jugador: nombre genérico numerado por tipo («Base aérea 2»)
   for (const a of MAP.T.assets) {
     const p = MAP.proj(a.lat, a.lon), o = Object.assign({ hp: 100, maxhp: 100, emit: true, rdown: 0 }, ASSET_TYPE[a.type], { id: a.id, type: a.type, owner: a.owner || null, x: p[0], y: p[1] });
-    Object.defineProperty(o, 'name', { get: () => tr('pl.' + a.name, null, a.name), enumerable: true }); G.assets.push(o);
+    const k = G.mode === 'user' || /^ue\./.test(a.name) ? (ueN[a.type] = (ueN[a.type] || 0) + 1) : 0;
+    Object.defineProperty(o, 'name', { get: () => k ? tr('ue.as.' + a.type, { n: k }) : tr('pl.' + a.name, null, a.name), enumerable: true }); G.assets.push(o);
   }
   const rs = mulberry((cfg && cfg.seed != null ? cfg.seed : n) * 7919 + 13), order = MAP.T.sites.map((_, i) => i).sort(() => rs() - .5);
   if (lv.siteList) lv.siteList.forEach((q, i) => {   // aeródromos hostiles con nombre propio; los que caen fuera de la vista entran desde el borde del mapa
@@ -308,7 +325,8 @@ function newGame(n, cfg) {
   $('#overlay').classList.add('hidden');
   G.tut = null; G.tutT = 0; goalInit();
   if (cfg && cfg.mode === 'tut') coachStart();
-  log(tr('log.level', { n, name: lv.name.toUpperCase(), th: tr('th.' + MAP.T.id + '.name').toUpperCase() }));
+  log(lv.user ? tr('ue.play', { name: lv.user.name }) : tr('log.level', { n, name: lv.name.toUpperCase(), th: tr('th.' + MAP.T.id + '.name').toUpperCase() }));
+  if (lv.user && cfg.level.brief) setHint('<b>' + tr('ue.brief') + '</b> ' + esc(cfg.level.brief), 'plan');   // briefing del autor: texto ajeno, escapado
   if (G.hist) histIntro();
 }
 const CALL_OFF = { f16: 0, f15e: 6, ah64: 12, mq9: 18, e2: 20 };
@@ -360,7 +378,7 @@ function goalProgress() {   // 0..1
 }
 function goalTick(dt) {
   const g = G.goal; if (!g || G.over) return;
-  if (g.t === 'evac') { const a = goalAsset(g); if (a.hp <= 0) { G.goalFail = 'evac'; return; } g.p = Math.min(g.n || 100, g.p + (g.n || 100) / (g.T || 200) * clamp(a.hp / 70, 0, 1) * dt); }
+  if (g.t === 'evac') { const a = goalAsset(g); if (a.hp <= 0) { G.goalFail = 'evac'; return; } g.p = Math.min(g.n || 100, g.p + (g.n || 100) / (g.T || 200) * (G.mode === 'user' && G.waveIdx >= G.lv.waves.length && !G.pending.length && !G.threats.length ? 1 : clamp(a.hp / 70, 0, 1)) * dt); }   // nivel de jugador en la espera final (sin amenazas): ritmo completo, los activos no se curan
   else if (g.t === 'keep') { const a = goalAsset(g); if (a.hp < g.min) G.goalFail = 'keep'; }
 }
 function goalText() {
@@ -880,7 +898,7 @@ function setSpeed(s) {
 }
 function refreshTop() {
   if (!G) return;
-  $('#s-level').textContent = G.n;
+  $('#s-level').textContent = G.mode === 'user' ? '—' : G.n;   // un nivel de jugador no tiene número (internamente n = 99)
   $('#s-wave').textContent = G.lv.endless ? String(G.waveIdx) : Math.min(G.waveIdx, G.lv.waves.length) + '/' + G.lv.waves.length;
   $('#s-time').textContent = mmss(G.t);
   const nw = G.lv.waves[G.waveIdx], sn = $('#s-next');
@@ -950,7 +968,7 @@ function buildDock() {
     }
     let ki = 0;
     for (const D of list) {
-      if (G.n < D.unlock) continue;
+      if (G.n < D.unlock || (G.lv.allow && !G.lv.allow[isAir ? 'air' : 'sam'].has(D.id))) continue;
       const el = document.createElement('div');
       el.className = 'card'; el.dataset.id = D.id;
       let inner = '<div class="n">' + D.short + '</div><div class="c" data-c>◈ ' + D.cost + '</div>';
@@ -1192,9 +1210,11 @@ function spawnWave(w, idx) {
   const alive = G.sites.filter(s => s.alive);
   if (!alive.length) { log(tr('log.waveSupp', { i: idx + 1 }), 'good'); return; }
   const sites = alive.slice().sort(() => Math.random() - .5), ft = w.focus ? pickTargetAsset() : null, batch = [];
+  const src = w.site >= 0 && G.sites[w.site] && G.sites[w.site].alive ? G.sites[w.site] : null;   // oleada con rampa fija (niveles de jugador); si ha caído, una viva al azar
+  const dm = w.stealth ? .45 : G.lv.stealth ? G.lv.stealth.detectionMultiplier : 1;
   for (const it of w.items) for (let i = 0; i < it.count; i++) {
-    const s = ft ? sites[batch.length % Math.min(2, sites.length)] : pick(alive);
-    batch.push({ kind: it.kind, site: s, wave: idx, delay: rnd(0, Math.min(5, .3 * it.count + 1)), target: it.kind === 'arm' ? null : ft, evasive: (it.kind === 'drone' || it.kind === 'decoy') && Math.random() < (G.lv.evasive || 0), detectionMultiplier: G.lv.stealth ? G.lv.stealth.detectionMultiplier : 1 });
+    const s = src || (ft ? sites[batch.length % Math.min(2, sites.length)] : pick(alive));
+    batch.push({ kind: it.kind, site: s, wave: idx, delay: rnd(0, Math.min(5, .3 * it.count + 1)), target: it.kind === 'arm' ? null : ft, evasive: (it.kind === 'drone' || it.kind === 'decoy') && Math.random() < (G.lv.evasive || 0), detectionMultiplier: dm });
   }
   const twoAxis = ft && new Set(batch.map(p => p.site)).size >= 2;
   if (ft) {   // llegada simultánea de todos los vectores
@@ -1634,7 +1654,8 @@ function step(dt) {
   if (!G.over && (capital().hp <= 0 || ig < 25)) endLevel(false);
   else if (!G.over && G.goalFail) endLevel(false);
   else if (!G.over && G.waveIdx >= G.lv.waves.length && !G.pending.length && !G.threats.length) {
-    G.endTimer += dt;
+    if (G.mode === 'user' && G.goal && G.goal.t === 'evac' && goalProgress() < 1) G.endTimer = 0;   // nivel de jugador: se espera a que termine la evacuación
+    else G.endTimer += dt;
     if (G.endTimer > 1.5) { if (G.goal && G.goal.t !== 'keep' && goalProgress() < 1) G.goalFail = G.goal.t; endLevel(!G.goalFail); }
   }
 }
@@ -1794,7 +1815,7 @@ function renderPanel() {
     let any = false;
     if (r.sanct) h += '<div class="sub" style="color:var(--amber)">' + tr('hist.sanct') + '</div>';
     else for (const type of ['f15e', 'f16', 'ah64', 'mq9']) {
-      const D = AIR[type]; if (G.n < D.unlock) continue;
+      const D = AIR[type]; if (G.n < D.unlock || (G.lv.allow && !G.lv.allow.air.has(type))) continue;
       const rc = G.phase === 'prep' ? planSlots(type) : readyCount(type), p = strikeP(D, r), bs = bestReady(type, r.x, r.y);
       let acc = p; for (const e of enr) acc = 1 - (1 - acc) * (1 - strikeP(e.def, r));
       any = true;
@@ -1808,7 +1829,7 @@ function renderPanel() {
       '<div class="row"><span>' + tr('p.impactIn') + '</span><span>' + Math.ceil(eta) + 's</span></div>';
     if (r.kind === 'arm') h += '<div class="sub">' + tr('p.armHint', { n: tgt.name }) + '</div><button class="pbtn danger" data-a="emit-t">' + tgt.name + ': ' + (isEmitting(tgt) ? tr('p.turnOff') : tr('p.turnOn')) + '</button>';
     for (const type of ['f16', 'f15e', 'ah64']) {
-      const D = AIR[type]; if (G.n < D.unlock) continue;
+      const D = AIR[type]; if (G.n < D.unlock || (G.lv.allow && !G.lv.allow.air.has(type))) continue;
       const pk = interceptPk(D, r), rc = readyCount(type), bs = bestReady(type, r.x, r.y);
       const t2 = bs ? dst(bs.home.x, bs.home.y, r.x, r.y) / D.speed : 0;
       const blocked = G.phase !== 'ops' ? tr('p.cover.phase') : pk <= 0 ? tr('p.cover.type') : !rc ? airUnavailableReason(type) : '';
@@ -2027,6 +2048,8 @@ function drawPlaceLabels(c, places, project, fontSize, radius) {
   }
   c.restore();
 }
+// Relleno y borde de la tierra por bando (propio/hostil/neutral); el editor de niveles usa los mismos.
+const LAND_SIDE = { f: ['#142630', 'rgba(62,166,255,.65)'], h: ['#271a1d', 'rgba(255,90,90,.5)'], n: ['#161e24', 'rgba(140,160,175,.3)'] };
 function renderBG() {
   bg.width = cv.width; bg.height = cv.height;
   const c = bg.getContext('2d');
@@ -2043,7 +2066,7 @@ function renderBG() {
     const latLo = T.latC - WH / 2 / T.ky, latHi = T.latC + WH / 2 / T.ky;
     for (let la = Math.ceil(latLo / 2) * 2; la <= latHi; la += 2) { const y = MAP.proj(la, 0)[1]; c.beginPath(); c.moveTo(0, y); c.lineTo(WW, y); c.stroke(); c.fillText(Math.abs(la) + '°' + (la < 0 ? 'S' : 'N'), 4 / view.s, y - 3 / view.s); }
     for (let lo = Math.ceil((T.lonC - T.lonSpan / 2) / 2) * 2; lo <= T.lonC + T.lonSpan / 2; lo += 2) { const x = MAP.proj(0, lo)[0]; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, WH); c.stroke(); c.fillText(Math.abs(lo) + '°' + (lo < 0 ? 'W' : 'E'), x + 3 / view.s, 12 / view.s); }
-    const SIDE = SK ? SK.land : { f: ['#142630', 'rgba(62,166,255,.65)'], h: ['#271a1d', 'rgba(255,90,90,.5)'], n: ['#161e24', 'rgba(140,160,175,.3)'] };
+    const SIDE = SK ? SK.land : LAND_SIDE;
     for (const co of MAP.countries) {
       const [fill, stroke] = SIDE[co.s]; c.fillStyle = fill; c.strokeStyle = stroke; c.lineWidth = 1.4 / view.s; c.lineJoin = 'round';
       for (const r of co.rings) { polyPath(c, r); c.fill(); c.stroke(); }
@@ -2651,6 +2674,7 @@ function endlessConfig() { const seed = (Math.random() * 1e9) | 0, r = mulberry(
 function buildModeLevel(cfg) {
   if (cfg.mode === 'tut') return tutLevel(cfg.lesson);
   if (cfg.mode === 'hist') return histLevel(cfg);
+  if (cfg.mode === 'user') return userLevel(cfg);
   if (cfg.mode === 'endless') {
     const lv = makeLevel(cfg.L || 7, { endless: true, theater: cfg.theater, weather: cfg.weather, seed: cfg.seed, name: () => tr('md.endless') });
     lv.waves.push(endlessWave(0, lv)); lv.waves.push(endlessWave(1, lv)); return lv;
@@ -2661,6 +2685,7 @@ function buildModeLevel(cfg) {
 }
 function endMode(win) {
   if (G.mode === 'hist') return endHist(win);
+  if (G.mode === 'user') return endUser(win);
   if (G.mode === 'tut') { coachEnd(false); if (win) { SND.win && SND.win(); } setTimeout(() => showTutEnd(win), win ? 700 : 900); return; }
   const s = G.stats, m = G.mode, p = progress(), ig = Math.round(integrity());
   const score = Math.round(s.kills * 10 + s.armInterceptBonus + s.cleanWaves * 60 + (m === 'endless' ? G.waveIdx * 40 : win ? 500 + ig * 8 : 0));
@@ -2711,6 +2736,689 @@ function showModeEnd(d) {
   const cfg = G.cfg;
   $('[data-a=retry]', o).onclick = () => newGame(G.n, d.m === 'endless' ? endlessConfig() : cfg);
   $('[data-a=modes]', o).onclick = showModes; $('[data-a=menu]', o).onclick = showMenu; if ($('[data-a=replay]', o)) $('[data-a=replay]', o).onclick = () => startReplay(() => showModeEnd(d));
+}
+/* ============================ NIVELES DE JUGADOR (modo 'user') ============================
+ * cfg = { mode:'user', level, key?, back? }: level ya saneado (C2_LEVEL.validateLevel). Gratis, sin mejoras ni dificultad, y sin PM, estrellas,
+ * logros, p.life ni Net.score: solo guarda el mejor resultado local en el almacén de niveles (c2hell.levels). */
+const LVL = window.C2_LEVEL, LVLS = LVL.makeStore();
+const UE_KIND = [['d', 'drone'], ['x', 'decoy'], ['c', 'cruise'], ['b', 'ballistic']];
+function userLevel(cfg) {
+  const L = cfg.level, tobj = LVL.worldTheater(L, window.C2_WORLD, computeH()), fleet = {};
+  const base = L.as.some(a => a[0] === 'airbase');
+  for (const k in L.fleet) if (L.fleet[k] > 0 && base) fleet[k] = L.fleet[k];   // sin base aérea no hay dónde alojar aviones
+  const naval = L.as.some(a => a[0] === 'port') && LVL.hasWater(tobj), def = L.def.filter(d => d !== 'ship' || naval);   // el DDG necesita mar y un puerto
+  const waves = L.waves.map(w => ({ t: w.t, items: UE_KIND.filter(q => w[q[0]] > 0).map(q => ({ kind: q[1], count: w[q[0]] })), site: w.s, stealth: !!w.st }));
+  return { diff: 'normal', weather: L.wx, evasive: 0, events: [], rule: null, endless: false, pmMul: 0, n: 99, theater: 0, tobj, name: esc(L.name), waves, spawnWin: 236,   // name va escapado: se pinta con innerHTML (pausa, victoria)
+    nSites: L.sites.length, siteList: L.sites.map((p, i) => [tr('ue.site', { n: i + 1 }), p[0], p[1]]), goal: userGoal(L), lim: 1,
+    credits: L.cr, income: L.inc, siteDef: .05, fleet, allow: { sam: new Set(def), air: new Set(Object.keys(fleet)) }, user: { key: cfg.key || null, name: L.name } };
+}
+// Evacuar: la duración (T) se ajusta a la última oleada (+40 s, entre 60 y 200 s) en vez de los 200 s por defecto,
+// que en un nivel corto no daba tiempo; y la partida no se cierra mientras la evacuación siga en marcha (step).
+function userGoal(L) {
+  if (!L.goal) return null;
+  const g = Object.assign({}, L.goal);
+  if (g.t === 'evac') g.T = clamp(L.waves[L.waves.length - 1].t + 40, 60, 200);
+  return g;
+}
+async function startUserLevel(level, opts) { await loadWorld(); newGame(1, { mode: 'user', level, ...opts }); }
+function endUser(win) {
+  const s = G.stats, ig = Math.round(integrity()), key = G.lv.user.key, rec = key ? LVLS.get(key) : null, o = rec && rec.best;
+  const score = Math.round(s.kills * 10 + s.armInterceptBonus + s.cleanWaves * 60 + (win ? 500 + ig * 8 : 0));
+  const newBest = !!rec && (!o || (win && !o.win) || (!!win === !!o.win && score > o.score));
+  if (rec) {
+    LVLS.recordBest(key, { win, score, t: Math.round(G.t) });
+    if (win && LVL.hashLevel(rec.level) === LVL.hashLevel(G.cfg.level)) LVLS.markWon(key);   // solo si se ganó la versión guardada
+  }
+  const now = rec ? LVLS.get(key) : null;
+  const d = { win, score, ig, newBest, best: now ? now.best : null, why: G.goalFail, share: !!win && LVLS.canShare(now) };   // ganada: Compartir se ofrece ya en el final
+  if (win) startVictory(d, () => showUserEnd(d)); else { SND.lose(); buzz(120); VO.say('lose', null, true, 500); setTimeout(() => showUserEnd(d), 900); }
+}
+function showUserEnd(d) {
+  const s = G.stats, cfg = G.cfg;
+  const o = showOverlay('<h2 class="stamp ' + (d.win ? 'win' : 'lose') + '">' + (d.win ? tr('end.win') : tr('end.lose')) + '</h2><p class="sub">' + G.lv.name + '</p>' + (d.why ? '<div class="hbox bad"><b>' + tr('goal.fail.' + d.why) + '</b></div>' : '') +
+    '<div class="tags">' + (d.newBest ? '<div class="tag gold rv">' + tr('md.newBest') + '</div>' : '') + '</div><div class="kv"><span>' + tr('md.score') + '</span><span class="amber">' + d.score + '</span>' +
+    (d.best ? '<span>' + tr('md.best') + '</span><span>' + d.best.score + '</span>' : '') + '<span>' + tr('end.integ') + '</span><span>' + d.ig + '%</span><span>' + tr('end.kills') + '</span><span>' + s.kills + '</span><span>' + tr('end.leaked') + '</span><span>' + s.leaked + '</span><span>' + tr('pz.time') + '</span><span>' + mmss(G.t) + '</span></div>' +
+    threatOutcomesHtml(s) + '<div class="endbtns">' + (d.share ? '<button class="big" data-a="share">' + tr('ue.share') + '</button>' : '') + '<button class="big go" data-a="retry">' + tr('end.retry') + '</button><button class="big" data-a="back">' + tr('back') + '</button></div>');
+  if (d.share) $('[data-a=share]', o).onclick = () => showShareLevel(cfg.key);
+  $('[data-a=retry]', o).onclick = () => newGame(1, cfg);
+  $('[data-a=back]', o).onclick = () => ueBack(cfg);
+}
+/* ============================ EDITOR: lista de niveles de jugador y armazón del editor ============================
+ * Todo texto de un nivel (name, brief, author, basedOn) es ajeno: va siempre por esc() o textContent. */
+const ueKey = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const ueWaves = L => (Array.isArray(L.waves) ? L.waves.length : 0);
+function ueBack(cfg) { return cfg && cfg.back === 'editor' && cfg.key ? showEditor(cfg.key, ED && ED.key === cfg.key ? ED.step : 1) : showUserLevels(); }   // vuelve al paso desde el que se probó
+function showUserLevels(tab = 'mine', msg) {
+  if (tab !== 'recv') tab = 'mine';
+  const recs = LVLS.list()[tab];
+  const row = r => {
+    const L = r.level, b = r.best, share = LVLS.canShare(r), playable = !!LVL.validateLevel(L);
+    const meta = tr('ue.row.meta', { a: esc(L.author || '—'), n: ueWaves(L) }) + ' · ' + (b ? tr('ue.row.best', { s: b.score }) + (b.win ? ' ✔' : '') : tr('ue.row.nobest'));
+    const btn = (r2, label, dis) => '<button class="pbtn" data-r="' + r2 + '"' + (dis ? ' disabled' : '') + '>' + label + '</button>';
+    return '<div class="ue-row" data-key="' + esc(r.key) + '"><div class="ue-info"><b></b><small>' + meta + '</small>' + (L.basedOn ? '<small>' + tr('ue.row.based', { a: esc(L.basedOn) }) + '</small>' : '') +
+      (share ? '' : '<small class="ue-lock">' + tr('ue.share.locked') + '</small>') + (playable ? '' : '<small class="ue-lock">' + tr('ue.play.incomplete') + '</small>') + '</div>' +
+      '<div class="ue-acts">' + btn('play', tr('ue.play.btn'), !playable) + btn('edit', tr('ue.edit')) + btn('dup', tr('ue.dup')) + btn('share', tr('ue.share'), !share) + btn('del', tr('ue.del')) + '</div></div>';
+  };
+  const o = showOverlay('<h2>' + tr('ue.title') + '</h2><div class="seg ue-tabs">' + ['mine', 'recv'].map(t => '<button class="pbtn' + (t === tab ? ' sel' : '') + '" data-tab="' + t + '">' + tr('ue.tab.' + t) + '</button>').join('') + '</div>' +
+    '<div class="ue-2"><button class="big go" data-a="new">' + tr('ue.new') + '</button><button class="big" data-a="imp">' + tr('ue.import') + '</button></div>' +
+    '<p class="sub" id="ue-msg"></p><div class="ue-list">' + (recs.length ? recs.map(row).join('') : '<p class="sub">' + tr(tab === 'mine' ? 'ue.empty.mine' : 'ue.empty.recv') + '</p>') + '</div>' +
+    '<button class="big" data-a="back">' + tr('back.menu') + '</button>');
+  if (msg) $('#ue-msg', o).textContent = msg;
+  const fail = () => { $('#ue-msg', o).textContent = tr('ue.err.store'); };
+  $$('.ue-row', o).forEach((el, i) => {
+    const r = recs[i], k = r.key; $('b', el).textContent = r.level.name || '—';
+    $('[data-r=play]', el).onclick = () => { const L = LVL.validateLevel(r.level); if (L) startUserLevel(L, { key: k, back: 'list' }); };
+    $('[data-r=edit]', el).onclick = () => { if (r.origin === 'mine') return showEditor(k); const c = LVLS.editCopy(k, SET.nick || ''); if (c) showEditor(c.key); else fail(); };
+    $('[data-r=dup]', el).onclick = () => { if (LVLS.duplicate(k)) showUserLevels('mine'); else fail(); };
+    $('[data-r=share]', el).onclick = () => { if (LVLS.canShare(LVLS.get(k))) showShareLevel(k); };
+    $('[data-r=del]', el).onclick = () => {
+      const c = showOverlay('<h2>' + tr('ue.del.title') + '</h2><p class="ue-q"></p><div class="ue-2"><button class="big" data-a="no">' + tr('ue.cancel') + '</button><button class="big ue-danger" data-a="yes">' + tr('ue.del') + '</button></div>');
+      $('.ue-q', c).textContent = tr('ue.del.q', { name: r.level.name || '—' });   // textContent: el nombre es ajeno
+      $('[data-a=no]', c).onclick = () => showUserLevels(tab);
+      $('[data-a=yes]', c).onclick = () => { LVLS.remove(k); if (ED && ED.key === k) ED = null; showUserLevels(tab); };
+    };
+  });
+  $$('[data-tab]', o).forEach(b => b.onclick = () => showUserLevels(b.dataset.tab));
+  $('[data-a=new]', o).onclick = () => showEditor();
+  $('[data-a=imp]', o).onclick = () => showImportLevel();
+  $('[data-a=back]', o).onclick = showMenu;
+}
+/* Compartir e importar: todo local y sin red. El código (C2L1.…) va como texto o QR; el QR (vendor/qrcode.js) se carga bajo demanda. */
+let qrP = null;
+function loadQR() {
+  if (window.qrcode) return Promise.resolve(window.qrcode);
+  return qrP || (qrP = new Promise((ok, ko) => {
+    const s = document.createElement('script'); s.src = 'vendor/qrcode.js';
+    s.onload = () => window.qrcode ? ok(window.qrcode) : (qrP = null, ko(new Error('qr')));
+    s.onerror = () => { qrP = null; ko(new Error('qr')); };
+    document.head.appendChild(s);
+  }));
+}
+function ueQR(cv, code) {   // corrección M, módulos negros sobre blanco con margen de 4 módulos
+  const q = window.qrcode(0, 'M'); q.addData(code); q.make();
+  const n = q.getModuleCount(), m = n + 8, k = Math.max(2, Math.floor(264 / m)), c = cv.getContext('2d');
+  cv.width = cv.height = m * k; c.fillStyle = '#fff'; c.fillRect(0, 0, m * k, m * k); c.fillStyle = '#000';
+  for (let r = 0; r < n; r++) for (let x = 0; x < n; x++) if (q.isDark(r, x)) c.fillRect((x + 4) * k, (r + 4) * k, k, k);
+}
+// Hoja de compartir del sistema con un texto: en la app, el plugin @capacitor/share (el WebView de Android no tiene
+// navigator.share); en la web, navigator.share; si no hay ninguno, noShare(). Cancelar no es un error.
+function shareText(text, noShare) {
+  const C = window.Capacitor, S = C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.Share;
+  const quiet = () => { /* cancelado */ };
+  if (S) { try { Promise.resolve(S.share({ title: 'C2 HELL', text })).catch(quiet); } catch (e) { quiet(); } return; }
+  if (navigator.share) { navigator.share({ title: 'C2 HELL', text }).catch(quiet); return; }
+  noShare();
+}
+async function showShareLevel(key) {
+  const rec = LVLS.get(key);
+  if (!LVLS.canShare(rec)) return;
+  const L = rec.level;
+  let code;
+  try { code = await LVL.encodeLevel(L); } catch (e) {   // sin deflate-raw (navegador antiguo) no hay código posible
+    const u = showOverlay('<h2>' + tr('ue.share.title') + '</h2><p class="sub ue-sname"></p><p class="sub" id="ue-smsg" style="color:var(--red)">' + tr(e && e.err === 'unsupported' ? 'ue.err.unsupported' : 'ue.err.bad') + '</p><button class="big" data-a="back">' + tr('back') + '</button>');
+    $('.ue-sname', u).textContent = L.name;
+    $('[data-a=back]', u).onclick = () => showUserLevels(rec.origin);
+    return;
+  }
+  const o = showOverlay('<h2>' + tr('ue.share.title') + '</h2><p class="sub ue-sname"></p><p>' + tr('ue.share.intro') + '</p><textarea id="ue-code" readonly rows="4"></textarea>' +
+    '<div class="ue-2"><button class="big" data-a="copy">' + tr('sv.copy') + '</button><button class="big" data-a="share">' + tr('sv.share') + '</button></div>' +
+    '<div class="ue-qr"><canvas id="ue-qr" width="0" height="0" role="img" aria-label="' + tr('ue.qr') + '"></canvas></div><p class="sub" id="ue-smsg"></p><button class="big" data-a="back">' + tr('back') + '</button>');
+  $('.ue-sname', o).textContent = L.name;   // texto ajeno
+  const ta = $('#ue-code', o), cv = $('#ue-qr', o); ta.value = code;
+  const msg = (t, bad) => { const m = $('#ue-smsg', o); m.textContent = t; m.style.color = bad ? 'var(--red)' : 'var(--green)'; };
+  const byHand = () => { let ok = false; try { ok = document.execCommand('copy'); } catch (e) { /* queda seleccionado */ } msg(ok ? tr('sv.copied') : tr('sv.copyManual'), !ok); };
+  $('[data-a=copy]', o).onclick = () => {
+    ta.focus(); ta.select();
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(() => msg(tr('sv.copied')), byHand); else byHand();
+  };
+  $('[data-a=share]', o).onclick = () => shareText(tr('ue.share.msg', { name: L.name }) + '\n' + code, () => msg(tr('sv.noShare'), true));
+  $('[data-a=back]', o).onclick = () => showUserLevels(rec.origin);
+  const qrFail = () => { if (cv.isConnected) { cv.remove(); msg(tr('ue.qr.fail'), true); } };
+  loadQR().then(() => { if (!cv.isConnected) return; try { ueQR(cv, code); } catch (e) { qrFail(); } }, qrFail);
+}
+// Mini-mapa del encuadre para la vista previa: bandos propio/hostil (LAND_SIDE), bases y rampas, con la proyección de loadTheater.
+function ueMiniMap(cv, L) {
+  const W = window.C2_WORLD;
+  if (!W || !cv.isConnected) return;
+  const H = computeH(), T = LVL.worldTheater(L, W, H), proj = (lat, lon) => [500 + (lon - T.lonC) * T.kx, H / 2 - (lat - T.latC) * T.ky];
+  const dpr = Math.min(2, window.devicePixelRatio || 1), cw = cv.clientWidth || 300, s = Math.min(cw / 1000, 220 / H), ch = Math.round(H * s), ox = (cw - 1000 * s) / 2;
+  cv.style.height = ch + 'px'; cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+  const c = cv.getContext('2d'), X = p => ox + p[0] * s, Y = p => p[1] * s;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#04070a'; c.fillRect(0, 0, cw, ch);
+  c.save(); c.beginPath(); c.rect(ox, 0, 1000 * s, ch); c.clip();
+  c.fillStyle = '#0b1a27'; c.fillRect(ox, 0, 1000 * s, ch); c.lineJoin = 'round'; c.lineWidth = 1;
+  for (const co of T.countries) {
+    const st = LAND_SIDE[co.s] || LAND_SIDE.n;
+    c.fillStyle = st[0]; c.strokeStyle = st[1]; c.beginPath();
+    for (const r of co.r) { r.forEach((q, i) => { const p = proj(q[1], q[0]); if (i) c.lineTo(X(p), Y(p)); else c.moveTo(X(p), Y(p)); }); c.closePath(); }
+    c.fill(); c.stroke();
+  }
+  const dot = (lat, lon, col, r) => { const p = proj(lat, lon); c.fillStyle = col; c.beginPath(); c.arc(X(p), Y(p), r, 0, Math.PI * 2); c.fill(); };
+  L.sites.forEach(q => dot(q[0], q[1], '#ff5a5a', 3));
+  L.as.forEach(a => dot(a[1], a[2], a[0] === 'capital' ? '#ffb020' : '#3ea6ff', a[0] === 'capital' ? 4 : 3));
+  c.restore(); c.strokeStyle = 'rgba(255,190,80,.9)'; c.lineWidth = 1.5; c.strokeRect(ox, 0, 1000 * s, ch);
+}
+function ueImportCard(box, L, say) {
+  const base = L.as.some(a => a[0] === 'airbase');   // como userLevel: sin base aérea no hay aviones
+  const units = L.def.map(d => SAM[d].short).concat(base ? LVL.FLEET.filter(f => L.fleet[f] > 0).map(f => AIR[f].short + ' ×' + L.fleet[f]) : []);
+  box.innerHTML = '<div class="ue-card"><b class="ue-pname"></b><small class="ue-pmeta"></small>' + (L.basedOn ? '<small class="ue-pbased"></small>' : '') + (L.brief ? '<p class="ue-pbrief"></p>' : '') +
+    '<canvas class="ue-mini" role="img" aria-label="' + tr('ue.imp.map') + '"></canvas><div class="ue-sec">' + tr('ue.imp.units') + '</div><div class="ue-chips">' + (units.length ? units.map(u => '<span class="tag">' + esc(u) + '</span>').join('') : '—') + '</div>' +
+    '<div class="ue-2"><button class="big" data-a="save">' + tr('ue.imp.save') + '</button><button class="big go" data-a="play">' + tr('ue.imp.play') + '</button></div></div>';
+  $('.ue-pname', box).textContent = L.name;   // todo el texto del nivel es ajeno: textContent
+  $('.ue-pmeta', box).textContent = tr('ue.row.meta', { a: L.author || '—', n: ueWaves(L) });
+  if (L.basedOn) $('.ue-pbased', box).textContent = tr('ue.row.based', { a: L.basedOn });
+  if (L.brief) $('.ue-pbrief', box).textContent = L.brief;
+  const cv = $('.ue-mini', box);
+  loadWorld().then(() => ueMiniMap(cv, L), () => cv.remove());
+  let key = null;
+  const save = $('[data-a=save]', box);
+  save.onclick = () => { const r = LVLS.importLevel(L); if (!r) return say(tr('ue.err.store'), true); key = r.key; save.disabled = true; say(tr('ue.imp.saved')); };
+  $('[data-a=play]', box).onclick = () => startUserLevel(L, key ? { key, back: 'list' } : { back: 'list' }).catch(() => say(tr('ue.area.fail'), true));   // sin Guardar: se juega sin almacenar nada
+}
+function showImportLevel() {
+  const o = showOverlay('<h2>' + tr('ue.imp.title') + '</h2><p>' + tr('ue.imp.intro') + '</p><textarea id="ue-in" rows="4" placeholder="C2L1.…" autocomplete="off" spellcheck="false"></textarea>' +
+    '<button class="big go" data-a="read">' + tr('ue.imp.read') + '</button><p class="sub" id="ue-imsg"></p><div id="ue-prev"></div><button class="big" data-a="back">' + tr('back') + '</button>');
+  const m = $('#ue-imsg', o), prev = $('#ue-prev', o);
+  const say = (t, bad) => { m.textContent = t; m.style.color = bad ? 'var(--red)' : 'var(--green)'; };
+  let seq = 0;
+  $('[data-a=read]', o).onclick = async () => {
+    const my = ++seq; say(''); prev.replaceChildren();
+    const r = await LVL.decodeLevel($('#ue-in', o).value);
+    if (my !== seq || !prev.isConnected) return;   // otra lectura más reciente, o ya se salió de la pantalla
+    if (!r.ok) return say(tr(r.err === 'newer' ? 'ue.err.newer' : r.err === 'unsupported' ? 'ue.err.unsupported' : 'ue.err.bad'), true);
+    ueImportCard(prev, r.level, say);
+  };
+  $('[data-a=back]', o).onclick = () => showUserLevels('recv');
+}
+// Editor: copia de trabajo en ED; cada paso se pinta con su propia función edStepN(body) (las Tareas 7–10 las sustituyen).
+let ED = null;
+const ED_STEPS = 4;
+function edSave() {
+  if (!ED) return true;
+  const rec = LVLS.get(ED.key);
+  if (rec && !ED.dirty) return true;
+  // Se guarda la versión canónica (la misma que juega la lista): así una victoria desde la lista marca este mismo hash.
+  // Un borrador aún no válido se guarda tal cual. ED.level no se toca: el editor sigue con lo que se está escribiendo.
+  const level = LVL.validateLevel(ED.level) || ED.level;
+  const ok = LVLS.put(rec ? Object.assign(rec, { level }) : { key: ED.key, origin: 'mine', level, wonHash: null, best: null });
+  if (ok) ED.dirty = false;
+  return ok;
+}
+// Motivo (clave de texto) por el que no se puede avanzar ni probar; null si se puede.
+function edBlock() { return String(ED.level.name || '').trim() ? null : 'ue.name.need'; }
+// ¿Está lat/lon dentro del encuadre seguro? (el mismo criterio para colocar, tocar países y exigir que todo quede dentro)
+// Se mide a LVL.MIN_H, no a computeH(): así lo que está dentro en este dispositivo está dentro en todos.
+function edInFrame(lat, lon) { const f = LVL.frameBox(ED.level.view, LVL.MIN_H); return lon >= f[0] && lon <= f[2] && lat >= f[1] && lat <= f[3]; }
+const edOutside = () => ED.level.as.some(a => !edInFrame(a[1], a[2])) || ED.level.sites.some(q => !edInFrame(q[0], q[1]));
+// ¿Hay mar en el encuadre seguro? Se memoriza junto al teatro (≈ 5–8 ms en el peor caso con span 14). null mientras no hay mapa mundial.
+function edWater() { if (!window.C2_WORLD) return null; edTheater(); if (edTc.water === undefined) edTc.water = LVL.hasWater(edTc.T); return edTc.water; }
+// El DDG necesita mar y un puerto (true/false; null si aún no se sabe). Si deja de cumplirse, la partida lo ignora (userLevel).
+function edNaval() { if (!ED.level.as.some(a => a[0] === 'port')) return false; return edWater(); }
+const edDefs = () => ED.level.def.filter(d => d !== 'ship' || edNaval() === true);   // defensas que de verdad estarán en la partida (sin mapa aún, el DDG no cuenta)
+// Requisito propio de cada paso para pulsar Siguiente. Paso 1: al menos un país propio y uno hostil dentro del encuadre.
+function edStepBlock(s) {
+  if (s === 2) return !(ED.level.as.some(a => a[0] === 'capital') && ED.level.sites.length) ? 'ue.bases.need' : edOutside() ? 'ue.bases.outside' : null;   // paso 2: cuartel general y sitio, todo dentro del encuadre
+  if (s === 3) return ED.level.waves.some(w => !(w.d || w.x || w.c || w.b)) ? 'ue.wave.empty' : null;   // paso 3: ninguna oleada vacía
+  if (s === 4) return edDefs().length ? null : 'ue.def.need';   // paso 4: al menos una defensa
+  if (s !== 1) return null;
+  const n = LVL.sidesInFrame(ED.level, window.C2_WORLD, LVL.MIN_H);   // en el encuadre seguro
+  return n.f && n.h ? null : 'ue.area.needSides';
+}
+// Probar exige los mínimos de todos los pasos (el del paso 1 solo se puede comprobar con el mapa mundial cargado).
+function edTestBlock() {
+  return edBlock() || (window.C2_WORLD ? edStepBlock(1) : null) || edStepBlock(2) || edStepBlock(3) || edStepBlock(4) || (LVL.validateLevel(ED.level) ? null : 'ue.test.incomplete');
+}
+let edRefresh = null;   // repinta el estado de Siguiente/Probar del editor en pantalla (agrupado por fotograma)
+const edPing = () => { ED.dirty = true; if (edRefresh) edRefresh(); };
+/* Paso 1: área. El mundo (equirectangular, con la misma escala vertical que el juego) se mueve bajo un encuadre fijo
+ * del aspecto del mapa de juego (1000 × computeH()). Arrastrar desplaza, rueda/pellizco cambian span (vía clampView);
+ * un toque sobre un país dentro del encuadre rota neutral → propio → hostil → neutral. Nunca se dibujan nombres. */
+let EDM = null;   // { cv, draw } del mapa del paso 1 mientras está en pantalla
+const ED_CYCLE = { f: 'h', h: undefined };
+function edSetView(v) { if (!ED) return null; ED.level.view = LVL.clampView(v); edPing(); if (EDM) EDM.draw(); return ED.level.view; }
+function edTapLatLon(lat, lon) {
+  if (!ED || !window.C2_WORLD) return null;
+  if (!edInFrame(lat, lon)) return null;   // solo dentro del encuadre
+  const id = LVL.countryAt(window.C2_WORLD, lat, lon);
+  if (id === null) return null;
+  const sides = ED.level.sides || (ED.level.sides = {}), nx = id in sides ? ED_CYCLE[sides[id]] : 'f';
+  if (nx) sides[id] = nx; else delete sides[id];
+  edPing(); if (EDM) EDM.draw();
+  return nx || null;
+}
+function edStep1(body) {
+  const wx = ['clear', 'night', 'fog', 'storm'], sw = s => '<i style="background:' + LAND_SIDE[s][0] + ';border-color:' + LAND_SIDE[s][1] + '"></i>';
+  body.innerHTML = '<div class="ue-map"><canvas id="ue-cv"></canvas><p class="sub ue-map-msg">' + tr('ue.area.loading') + '</p></div>' +
+    '<div class="ue-legend"><span>' + sw('f') + tr('map.own') + '</span><span>' + sw('h') + tr('map.hostile') + '</span><span>' + sw('n') + tr('ue.area.neutral') + '</span></div>' +
+    '<p class="sub ue-help">' + tr('ue.area.help') + '</p>' +
+    '<div class="opt"><span>' + tr('br.weather') + '</span><div class="seg ue-wx">' + wx.map(w => '<button class="pbtn' + (ED.level.wx === w ? ' sel' : '') + '" data-wx="' + w + '">' + tr('wx.' + w) + '</button>').join('') + '</div></div>';
+  $$('[data-wx]', body).forEach(b => b.onclick = () => { ED.level.wx = b.dataset.wx; ED.dirty = true; $$('[data-wx]', body).forEach(q => q.classList.toggle('sel', q === b)); });
+  const cv = $('#ue-cv', body), msg = $('.ue-map-msg', body);
+  EDM = null;
+  const fail = () => {
+    if (!cv.isConnected) return;
+    msg.innerHTML = tr('ue.area.fail') + ' <button class="pbtn" data-a="wretry">' + tr('ue.area.retry') + '</button>';
+    $('[data-a=wretry]', msg).onclick = () => { msg.textContent = tr('ue.area.loading'); loadWorld().then(start, fail); };
+  };
+  const start = W => { if (cv.isConnected && ED) { msg.remove(); ED.level.view = LVL.clampView(ED.level.view); EDM = edMap(cv, W); } };   // vista siempre válida antes de dibujar
+  loadWorld().then(start, fail);
+}
+function edMap(cv, W) {
+  const c = cv.getContext('2d');
+  let cw = 0, ch = 0, fw = 0, fh = 0, raf = 0;
+  const OFFS = [0, -360, 360], LR = new WeakMap();
+  const lonRange = u => { let q = LR.get(u); if (!q) { q = [Infinity, -Infinity]; for (const p of u) { if (p[0] < q[0]) q[0] = p[0]; if (p[0] > q[1]) q[1] = p[0]; } LR.set(u, q); } return q; };
+  const fit = () => {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), H = computeH();
+    cw = cv.clientWidth || 300; ch = Math.round(Math.min(cw * 1.15, Math.max(220, innerHeight * 0.5)));
+    cv.style.height = ch + 'px'; cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+    fh = ch * 0.86; fw = fh * 1000 / H;
+    if (fw > cw * 0.86) { fw = cw * 0.86; fh = fw * H / 1000; }
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+  // Escala del juego: kx px por grado de longitud, ky = kx / cos(latC) por grado de latitud.
+  const scale = v => { const kx = fw / v[2]; return [kx, kx / Math.cos(v[0] * Math.PI / 180)]; };
+  const toLL = (x, y) => { const v = ED.level.view, [kx, ky] = scale(v); return [v[0] - (y - ch / 2) / ky, v[1] + (x - cw / 2) / kx]; };
+  const paint = () => {
+    raf = 0;
+    if (!cv.isConnected || !ED) return;
+    const v = ED.level.view, [kx, ky] = scale(v), sides = ED.level.sides || {};
+    const lo0 = v[1] - cw / 2 / kx, lo1 = v[1] + cw / 2 / kx, la0 = v[0] - ch / 2 / ky, la1 = v[0] + ch / 2 / ky;
+    const g = c.createLinearGradient(0, 0, 0, ch); g.addColorStop(0, '#0b1a27'); g.addColorStop(1, '#09141d');
+    c.fillStyle = g; c.fillRect(0, 0, cw, ch);
+    c.lineJoin = 'round'; c.lineWidth = 1.2;
+    const vis = (a, b) => OFFS.some(k => b + k >= lo0 && a + k <= lo1);
+    for (const co of W.c) {
+      const b = co.b;
+      if (b[3] < la0 || b[1] > la1 || !vis(b[0], b[2])) continue;   // fuera de la ventana visible
+      const st = LAND_SIDE[sides[co.id] || 'n'];
+      c.fillStyle = st[0]; c.strokeStyle = st[1]; c.beginPath();
+      for (const r of co.r) {   // anillos desenrollados: los que cruzan el antimeridiano se dibujan continuos (y con su copia a ±360°), sin barrer el mapa
+        const u = LVL.unwrapRing(r), lr = lonRange(u);
+        for (const k of OFFS) {
+          if (lr[1] + k < lo0 || lr[0] + k > lo1) continue;
+          u.forEach((p, i) => { const x = cw / 2 + (p[0] + k - v[1]) * kx, y = ch / 2 - (p[1] - v[0]) * ky; if (i) c.lineTo(x, y); else c.moveTo(x, y); });
+          c.closePath();
+        }
+      }
+      c.fill(); c.stroke();
+    }
+    // Encuadre fijo: fuera se oscurece, dentro un marco ámbar
+    const fx = (cw - fw) / 2, fy = (ch - fh) / 2;
+    c.fillStyle = 'rgba(2,5,8,.55)';
+    c.fillRect(0, 0, cw, fy); c.fillRect(0, fy + fh, cw, ch - fy - fh); c.fillRect(0, fy, fx, fh); c.fillRect(fx + fw, fy, cw - fx - fw, fh);
+    const sh = Math.min(fh, fw * LVL.MIN_H / 1000), sy = ch / 2 - sh / 2;   // banda segura (alto MIN_H): lo único que se puede tocar
+    if (sh < fh) { c.fillStyle = 'rgba(2,5,8,.35)'; c.fillRect(fx, fy, fw, sy - fy); c.fillRect(fx, sy + sh, fw, fy + fh - sy - sh); c.save(); c.setLineDash([5, 4]); c.strokeStyle = 'rgba(255,190,80,.6)'; c.lineWidth = 1; c.strokeRect(fx, sy, fw, sh); c.restore(); }
+    c.strokeStyle = 'rgba(255,190,80,.9)'; c.lineWidth = 2; c.strokeRect(fx, fy, fw, fh);
+  };
+  const draw = () => { if (!raf) raf = requestAnimationFrame(paint); };
+  const set = v => { ED.level.view = LVL.clampView(v); ED.dirty = true; draw(); };
+  // Punteros: uno arrastra (o toca), dos pellizcan. Cada gesto parte de la vista inicial para que el redondeo de clampView no se acumule.
+  const pts = new Map();
+  let g0 = null;   // { v, x, y, d, moved, multi }
+  const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const mid = () => { const a = [...pts.values()]; return a.length > 1 ? [(a[0][0] + a[1][0]) / 2, (a[0][1] + a[1][1]) / 2, Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1])] : [a[0][0], a[0][1], 0]; };
+  const begin = () => { const m = mid(); g0 = { v: ED.level.view.slice(), x: m[0], y: m[1], d: m[2], moved: g0 ? g0.moved : false, multi: (g0 && g0.multi) || pts.size > 1 }; };
+  cv.onpointerdown = e => { if (e.pointerType === 'mouse' && e.button !== 0) return; pts.set(e.pointerId, pos(e)); try { cv.setPointerCapture(e.pointerId); } catch (er) { /* sin captura */ } if (pts.size === 1) g0 = null; begin(); e.preventDefault(); };
+  cv.onpointermove = e => {
+    if (!pts.has(e.pointerId) || !g0) return;
+    pts.set(e.pointerId, pos(e));
+    const m = mid(), dx = m[0] - g0.x, dy = m[1] - g0.y;
+    if (Math.hypot(dx, dy) > 8 || pts.size > 1) g0.moved = true;
+    if (!g0.moved) return;
+    const span = pts.size > 1 && g0.d > 0 && m[2] > 0 ? g0.v[2] * g0.d / m[2] : g0.v[2];
+    const [kx, ky] = scale([g0.v[0], g0.v[1], span]);
+    set([g0.v[0] + dy / ky, g0.v[1] - dx / kx, span]);
+  };
+  const end = e => {
+    if (!pts.has(e.pointerId)) return;
+    const p = pts.get(e.pointerId); pts.delete(e.pointerId);
+    if (pts.size) { begin(); return; }   // queda un dedo: sigue arrastrando desde ahí
+    const tap = g0 && !g0.moved && !g0.multi && e.type === 'pointerup';
+    g0 = null;
+    if (!tap) return;
+    const fx = (cw - fw) / 2, fy = (ch - fh) / 2;
+    if (p[0] < fx || p[0] > fx + fw || p[1] < fy || p[1] > fy + fh) return;
+    const ll = toLL(p[0], p[1]); edTapLatLon(ll[0], ll[1]);
+  };
+  cv.onpointerup = end; cv.onpointercancel = end;
+  cv.addEventListener('wheel', e => {   // deltaMode 1 = líneas (Firefox): ~40 px por línea
+    e.preventDefault(); const v = ED.level.view, d = e.deltaY * (e.deltaMode === 1 ? 40 : 1);
+    set([v[0], v[1], v[2] * Math.exp(clamp(d, -300, 300) * 0.0015)]);
+  }, { passive: false });
+  fit(); paint();
+  return { cv, draw, fit: () => { fit(); paint(); } };
+}
+addEventListener('resize', () => { if (EDM && EDM.cv.isConnected) EDM.fit(); if (EDB && EDB.cv && EDB.cv.isConnected) EDB.fit(); });
+/* Paso 2: bases y objetivo. El teatro encuadrado se dibuja como lo pinta el juego: worldTheater + la proyección de loadTheater
+ * sobre un mapa de 1000 × computeH(), escalado al lienzo. Un toque coloca la herramienta elegida; Borrar quita el símbolo más cercano.
+ * Borrar una base o un sitio corrige los índices que lo apuntan (goal.a, waves[].s, strike.n). */
+let EDB = null;   // { cv, draw, fit, goal } del paso 2 mientras está en pantalla
+let edTool = 'capital';
+let edTc = null;   // caché del teatro: se rehace solo si cambian la vista, los bandos, el alto del mapa o el mundo
+const ED_TOOLS = [['capital', '★'], ['airbase', '✈'], ['port', '⚓'], ['site', '◆'], ['erase', '✕']];
+const ED_GLYPH = { capital: '★', airbase: '✈', port: '⚓' };
+const ED_GOALS = ['survive', 'keep', 'evac', 'strike', 'ace'];
+const ED_ERASE_R = 55;   // radio de Borrar, en unidades de mapa (1000 de ancho): ~15–20 px de dedo en un móvil
+function edTheater() {
+  const H = computeH(), k = H + '|' + JSON.stringify(ED.level.view) + '|' + JSON.stringify(ED.level.sides || {});
+  if (!edTc || edTc.k !== k || edTc.W !== window.C2_WORLD) edTc = { k, W: window.C2_WORLD, H, T: LVL.worldTheater(ED.level, window.C2_WORLD, H) };
+  const T = edTc.T;
+  return { T, H, proj: (lat, lon) => [500 + (lon - T.lonC) * T.kx, H / 2 - (lat - T.latC) * T.ky] };   // misma fórmula que loadTheater
+}
+// Los avisos del editor usan los toasts del juego. #app (fixed) es su propio contexto de apilamiento y queda bajo el overlay,
+// así que mientras duran se lleva #toasts al <body> y luego vuelve a su sitio.
+let edToastAt = null;   // { home, next, timer } mientras #toasts está fuera de #mapwrap
+function edToast(key, p) {
+  const box = $('#toasts'); if (!box) return;
+  if (!edToastAt) { edToastAt = { home: box.parentNode, next: box.nextSibling }; document.body.appendChild(box); box.classList.add('ue-top'); }
+  toast(esc(tr(key, p)), 'warn ue');
+  clearTimeout(edToastAt.timer);
+  edToastAt.timer = setTimeout(() => { const h = edToastAt; edToastAt = null; box.classList.remove('ue-top'); h.home.insertBefore(box, h.next && h.next.parentNode === h.home ? h.next : null); }, 4000);   // el toast dura 3,8 s
+}
+function edDelAsset(i) {
+  const L = ED.level, g = L.goal;
+  L.as.splice(i, 1);
+  if (g && (g.t === 'keep' || g.t === 'evac')) { if (g.a === i) L.goal = { t: 'survive' }; else if (g.a > i) g.a--; }
+}
+function edDelSite(j) {
+  const L = ED.level, g = L.goal;
+  L.sites.splice(j, 1);
+  for (const w of L.waves || []) { if (w.s === j) w.s = -1; else if (w.s > j) w.s--; }
+  if (g && g.t === 'strike') { if (!L.sites.length) L.goal = { t: 'survive' }; else g.n = Math.min(g.n, L.sites.length); }
+}
+// Coloca (o borra con 'erase') en lat/lon. Devuelve true si cambió el nivel.
+function edPlace(tool, lat, lon) {
+  if (!ED || !window.C2_WORLD || !isFinite(lat) || !isFinite(lon)) return false;
+  lat = Math.round(lat * 100) / 100; lon = Math.round(lon * 100) / 100;   // la misma precisión que guarda validateLevel
+  const { T, H, proj } = edTheater(), L = ED.level, LM = LVL.LIMITS, p = proj(lat, lon);
+  if (tool !== 'erase' && !edInFrame(lat, lon)) return false;   // solo dentro del encuadre
+  if (tool === 'erase') {   // Borrar también alcanza lo que quedó fuera al mover la vista: se dibuja (y se toca) en el borde del encuadre
+    let best = null, bd = ED_ERASE_R;
+    const edge = q => [clamp(q[0], 0, 1000), clamp(q[1], 0, H)], pe = edge(p);
+    const near = (q, hit) => { q = edge(q); const d = Math.hypot(q[0] - pe[0], q[1] - pe[1]); if (d <= bd) { bd = d; best = hit; } };
+    L.as.forEach((a, i) => near(proj(a[1], a[2]), ['a', i]));
+    L.sites.forEach((s, i) => near(proj(s[0], s[1]), ['s', i]));
+    if (!best) return false;
+    if (best[0] === 'a') edDelAsset(best[1]); else edDelSite(best[1]);
+  } else if (tool === 'site') {
+    if (L.sites.length >= LM.maxSites) { edToast('ue.err.full', { n: LM.maxSites }); return false; }
+    L.sites.push([lat, lon]);
+    if (LVL.pointSide(T, lat, lon) === 'f') edToast('ue.warn.side');   // sitio enemigo en tierra propia: se permite, pero avisa
+  } else if (ED_GLYPH[tool]) {
+    if (L.as.length >= LM.maxAssets) { edToast('ue.err.full', { n: LM.maxAssets }); return false; }
+    const s = LVL.pointSide(T, lat, lon);
+    if (s === null) { edToast('ue.err.land'); return false; }
+    if (tool === 'port' && !LVL.isCoast(T, lat, lon)) { edToast('ue.err.coast'); return false; }
+    L.as.push([tool, lat, lon]);
+    if (s === 'h') edToast('ue.warn.side');   // base propia en tierra hostil: se permite, pero avisa
+  } else return false;
+  edPing();
+  if (EDB) { EDB.draw(); EDB.goal(); }
+  return true;
+}
+function edGoalHtml() {
+  const L = ED.level, g = L.goal || { t: 'survive' }, dis = { keep: !L.as.length, evac: !L.as.length, strike: !L.sites.length }, num = {};
+  let h = '<div class="ue-goalrow"><span>' + tr('ue.goal') + '</span><div class="ue-goals">' + ED_GOALS.map(t => '<button class="pbtn' + (g.t === t ? ' sel' : '') + '" data-goal="' + t + '"' + (dis[t] ? ' disabled' : '') + '>' + tr('ue.goal.' + t) + '</button>').join('') + '</div></div>' +
+    '<p class="sub ue-help">' + tr('ue.goal.d.' + g.t) + '</p>' +
+    ((g.t === 'strike' || g.t === 'ace') && !L.as.some(a => a[0] === 'airbase') ? '<p class="sub ue-warn" id="ue-needair">' + tr('ue.goal.needAir') + '</p>' : '');   // sin base aérea no hay aviones (userLevel)
+  const field = (id, label, min, max, step, v) => '<label class="opt ue-gf"><span>' + label + '</span><input id="' + id + '" type="number" inputmode="numeric" min="' + min + '" max="' + max + '" step="' + step + '" value="' + v + '"></label>';
+  if (g.t === 'keep' || g.t === 'evac') h += '<label class="opt ue-gf"><span>' + tr('ue.goal.asset') + '</span><select id="ue-goal-a">' + L.as.map((a, i) => { num[a[0]] = (num[a[0]] || 0) + 1; return '<option value="' + i + '"' + (i === g.a ? ' selected' : '') + '>' + ED_GLYPH[a[0]] + ' ' + tr('ue.as.' + a[0], { n: num[a[0]] }) + '</option>'; }).join('') + '</select></label>';
+  if (g.t === 'keep') h += field('ue-goal-min', tr('ue.goal.min'), LVL.LIMITS.keepMin, LVL.LIMITS.keepMax, 5, g.min);
+  if (g.t === 'strike') h += field('ue-goal-n', tr('ue.goal.n.strike'), 1, L.sites.length, 1, g.n);
+  if (g.t === 'ace') h += field('ue-goal-n', tr('ue.goal.n.ace'), LVL.LIMITS.aceMin, LVL.LIMITS.aceMax, 1, g.n);
+  return h;
+}
+function edGoalBind(box, redo) {
+  const L = ED.level;
+  $$('[data-goal]', box).forEach(b => b.onclick = () => {
+    const t = b.dataset.goal; if (L.goal && L.goal.t === t) return;
+    const cap = Math.max(0, L.as.findIndex(a => a[0] === 'capital'));
+    L.goal = t === 'keep' ? { t, a: cap, min: 50 } : t === 'evac' ? { t, a: cap } : t === 'strike' ? { t, n: 1 } : t === 'ace' ? { t, n: 5 } : { t: 'survive' };
+    ED.dirty = true; redo();
+  });
+  const sel = $('#ue-goal-a', box);
+  if (sel) sel.onchange = () => { L.goal.a = +sel.value; ED.dirty = true; };
+  for (const [id, k] of [['ue-goal-min', 'min'], ['ue-goal-n', 'n']]) {
+    const inp = $('#' + id, box); if (!inp) continue;
+    const lo = +inp.min, hi = +inp.max, val = () => clamp(Math.round(+inp.value) || lo, lo, hi);
+    inp.oninput = () => { if (inp.value !== '') { L.goal[k] = val(); ED.dirty = true; } };
+    inp.onchange = () => { L.goal[k] = val(); inp.value = L.goal[k]; ED.dirty = true; };   // al salir del campo, el número mostrado queda acotado
+  }
+}
+function edStep2(body) {
+  body.innerHTML = '<div class="seg ue-tools">' + ED_TOOLS.map(([t, g]) => '<button class="pbtn' + (t === edTool ? ' sel' : '') + '" data-tool="' + t + '"><b>' + g + '</b><span>' + tr('ue.tool.' + t) + '</span></button>').join('') + '</div>' +
+    '<div class="ue-map"><canvas id="ue-cv2"></canvas><p class="sub ue-map-msg">' + tr('ue.area.loading') + '</p></div>' +
+    '<p class="sub ue-help">' + tr('ue.bases.help') + '</p><div id="ue-goal"></div>';
+  $$('[data-tool]', body).forEach(b => b.onclick = () => { edTool = b.dataset.tool; $$('[data-tool]', body).forEach(q => q.classList.toggle('sel', q === b)); });
+  const gbox = $('#ue-goal', body), cv = $('#ue-cv2', body), msg = $('.ue-map-msg', body);
+  const goal = () => { if (!gbox.isConnected || !ED) return; gbox.innerHTML = edGoalHtml(); edGoalBind(gbox, goal); };
+  EDB = null; goal();
+  const fail = () => {
+    if (!cv.isConnected) return;
+    msg.innerHTML = tr('ue.area.fail') + ' <button class="pbtn" data-a="wretry">' + tr('ue.area.retry') + '</button>';
+    $('[data-a=wretry]', msg).onclick = () => { msg.textContent = tr('ue.area.loading'); loadWorld().then(start, fail); };
+  };
+  const start = () => { if (cv.isConnected && ED) { msg.remove(); EDB = Object.assign(edBasesMap(cv), { goal }); } };
+  loadWorld().then(start, fail);
+}
+function edBasesMap(cv) {
+  const c = cv.getContext('2d');
+  let cw = 0, ch = 0, s = 1, ox = 0, raf = 0;
+  const fit = () => {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), H = computeH();
+    cw = cv.clientWidth || 300; s = cw / 1000; ch = H * s;
+    const mx = Math.max(240, innerHeight * 0.55); if (ch > mx) { s = mx / H; ch = mx; }   // mapa alto: se ajusta por altura y se centra
+    ox = (cw - 1000 * s) / 2; ch = Math.round(ch);
+    cv.style.height = ch + 'px'; cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+  const paint = () => {
+    raf = 0;
+    if (!cv.isConnected || !ED || !window.C2_WORLD) return;
+    const { T, H, proj } = edTheater(), L = ED.level, X = p => ox + p[0] * s, Y = p => p[1] * s;
+    c.fillStyle = '#04070a'; c.fillRect(0, 0, cw, ch);
+    c.save(); c.beginPath(); c.rect(ox, 0, 1000 * s, H * s); c.clip();
+    const g = c.createLinearGradient(0, 0, 0, ch); g.addColorStop(0, '#0b1a27'); g.addColorStop(1, '#09141d');
+    c.fillStyle = g; c.fillRect(ox, 0, 1000 * s, H * s);
+    c.lineJoin = 'round'; c.lineWidth = 1.2;
+    for (const co of T.countries) {
+      const st = LAND_SIDE[co.s] || LAND_SIDE.n;
+      c.fillStyle = st[0]; c.strokeStyle = st[1]; c.beginPath();
+      for (const r of co.r) { r.forEach((q, i) => { const p = proj(q[1], q[0]); if (i) c.lineTo(X(p), Y(p)); else c.moveTo(X(p), Y(p)); }); c.closePath(); }
+      c.fill(); c.stroke();
+    }
+    const b0 = Math.max(0, (H - LVL.MIN_H) / 2) * s;   // fuera de la banda segura (alto MIN_H) no se coloca: se oscurece
+    if (b0 > 0) { c.fillStyle = 'rgba(2,5,8,.5)'; c.fillRect(ox, 0, 1000 * s, b0); c.fillRect(ox, H * s - b0, 1000 * s, b0); c.save(); c.setLineDash([5, 4]); c.strokeStyle = 'rgba(255,190,80,.6)'; c.lineWidth = 1; c.strokeRect(ox, b0, 1000 * s, H * s - 2 * b0); c.restore(); }
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    const sym = (p, glyph, col, lab) => {
+      const m = 9, x = clamp(X(p), ox + m, ox + 1000 * s - m), y = clamp(Y(p), m, H * s - m);   // fuera del encuadre: en el borde, con aro discontinuo
+      if (x !== X(p) || y !== Y(p)) { c.save(); c.setLineDash([3, 3]); c.lineWidth = 1.5; c.strokeStyle = '#ff5a5a'; c.beginPath(); c.arc(x, y, 11, 0, Math.PI * 2); c.stroke(); c.restore(); }
+      c.font = '700 17px ' + getComputedStyle(document.body).fontFamily; c.lineWidth = 3; c.strokeStyle = 'rgba(2,5,8,.9)';
+      c.strokeText(glyph, x, y); c.fillStyle = col; c.fillText(glyph, x, y);
+      if (lab) { c.font = '700 10px monospace'; c.strokeText(lab, x + 11, y - 9); c.fillText(lab, x + 11, y - 9); }
+    };
+    L.sites.forEach((q, i) => sym(proj(q[0], q[1]), '◆', '#ff5a5a', String(i + 1)));
+    L.as.forEach(a => sym(proj(a[1], a[2]), ED_GLYPH[a[0]], a[0] === 'capital' ? '#ffb020' : '#3ea6ff'));
+    c.restore();
+    c.strokeStyle = 'rgba(255,190,80,.9)'; c.lineWidth = 2; c.strokeRect(ox + 1, 1, 1000 * s - 2, H * s - 2);
+  };
+  const draw = () => { if (!raf) raf = requestAnimationFrame(paint); };
+  // Solo toques: el teatro está fijo (se encuadra en el paso 1). Más de 8 px de recorrido no cuenta como toque.
+  let t0 = null;
+  const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.onpointerdown = e => { if (e.pointerType === 'mouse' && e.button !== 0) return; t0 = e.isPrimary ? { id: e.pointerId, p: pos(e) } : null; };
+  cv.onpointermove = e => { if (t0 && t0.id === e.pointerId) { const p = pos(e); if (Math.hypot(p[0] - t0.p[0], p[1] - t0.p[1]) > 8) t0 = null; } };
+  cv.onpointercancel = () => { t0 = null; };
+  cv.onpointerup = e => {
+    if (!t0 || t0.id !== e.pointerId) return;
+    const p = pos(e); t0 = null;
+    if (!ED || !window.C2_WORLD) return;
+    const { T, H } = edTheater(), mx = (p[0] - ox) / s, my = p[1] / s;
+    if (edTool !== 'erase' && (mx < 0 || mx > 1000 || my < 0 || my > H)) return;   // Borrar admite los márgenes (símbolos en el borde)
+    edPlace(edTool, T.latC - (my - H / 2) / T.ky, T.lonC + (mx - 500) / T.kx);   // proyección inversa de loadTheater
+  };
+  fit(); paint();
+  return { cv, draw, fit: () => { fit(); paint(); } };
+}
+/* Paso 3: oleadas. Una barra por oleada (altura = puntos de amenaza); tocar una la selecciona y la ficha la edita.
+ * Cambiar la hora reordena y la selección sigue a la oleada editada. */
+const ED_PTS = { drone: 1, decoy: .5, cruise: 4, ballistic: 8 };
+const ED_KINDS = [['d', 'drone'], ['x', 'decoy'], ['c', 'cruise'], ['b', 'ballistic']];
+let EDW = null;   // { render } del paso 3 mientras está en pantalla
+function edWavePts(w) { return ED_KINDS.reduce((a, [k, n]) => a + (w[k] || 0) * ED_PTS[n], 0); }
+function edWaveSel() { const n = ED.level.waves.length; ED.wi = clamp(Math.round(+ED.wi) || 0, 0, n - 1); return ED.wi; }
+// Aplica un parche a la oleada i (valores acotados), reordena por hora y deja seleccionada la oleada editada.
+function edWave(i, patch) {
+  if (!ED) return false;
+  const W = ED.level.waves, w = W[i], LM = LVL.LIMITS;
+  if (!w || !patch) return false;
+  for (const k of ['d', 'x', 'c', 'b']) if (k in patch) w[k] = clamp(Math.round(+patch[k]) || 0, LM.kindMin, LM.kindMax);
+  if ('t' in patch) w.t = clamp(Math.round(+patch.t) || 0, LM.tMin, LM.tMax);
+  if ('s' in patch) { const s = Math.round(+patch.s); w.s = s >= 0 && s < ED.level.sites.length ? s : -1; }
+  if ('st' in patch) w.st = patch.st ? 1 : 0;
+  W.sort((a, b) => a.t - b.t);   // estable: a igual hora conserva el orden
+  ED.wi = W.indexOf(w); edPing();
+  if (EDW) EDW.render();
+  return true;
+}
+function edWaveAdd(copy, dt) {
+  const W = ED.level.waves, LM = LVL.LIMITS;
+  if (W.length >= LM.maxWaves) return false;
+  const src = copy || W[W.length - 1], w = Object.assign({}, src, { t: clamp(src.t + dt, LM.tMin, LM.tMax) });
+  W.push(w); W.sort((a, b) => a.t - b.t); ED.wi = W.indexOf(w); edPing();
+  if (EDW) EDW.render();
+  return true;
+}
+function edWaveDel() {
+  const W = ED.level.waves;
+  if (W.length <= 1) return false;
+  W.splice(edWaveSel(), 1); edPing();
+  if (EDW) EDW.render();
+  return true;
+}
+function edStep3(body) {
+  const LM = LVL.LIMITS;
+  body.innerHTML = '<div class="ue-tl" role="group" aria-label="' + esc(tr('ue.wave.tl')) + '"></div><div class="ue-wcard"></div>' +
+    '<div class="ue-3"><button class="big" data-w="add">' + tr('ue.wave.add') + '</button><button class="big" data-w="dup">' + tr('ue.wave.dup') + '</button><button class="big ue-danger" data-w="del">' + tr('ue.wave.del') + '</button></div>';
+  const tl = $('.ue-tl', body), card = $('.ue-wcard', body);
+  const step = (id, label, v, min, max) => '<div class="opt ue-wrow"><span>' + label + '</span><div class="ue-stp"><button class="pbtn" data-st="' + id + '" data-d="-1" aria-label="-"' + (v <= min ? ' disabled' : '') + '>‹</button><b>' + v + '</b><button class="pbtn" data-st="' + id + '" data-d="1" aria-label="+"' + (v >= max ? ' disabled' : '') + '>›</button></div></div>';
+  function render() {
+    const W = ED.level.waves, i = edWaveSel(), w = W[i], mx = Math.max(1, ...W.map(edWavePts));
+    tl.innerHTML = W.map((q, j) => '<button class="ue-bar' + (j === i ? ' sel' : '') + '" data-i="' + j + '" title="' + esc(tr('ue.wave.pts', { n: edWavePts(q) })) + '" aria-pressed="' + (j === i) + '"><i style="height:' + Math.max(4, Math.round(100 * edWavePts(q) / mx)) + '%"></i><small>' + q.t + '</small></button>').join('');
+    card.innerHTML = '<div class="ue-wh"><b>' + tr('ue.wave.n', { n: i + 1 }) + '</b><span>' + tr('ue.wave.pts', { n: edWavePts(w) }) + '</span></div>' +
+      step('t', tr('ue.wave.t'), w.t, LM.tMin, LM.tMax) + ED_KINDS.map(([k, n]) => step(k, tr('thr.' + n), w[k], LM.kindMin, LM.kindMax)).join('') +
+      '<label class="opt ue-gf"><span>' + tr('ue.wave.src') + '</span><select id="ue-w-s"><option value="-1"' + (w.s < 0 ? ' selected' : '') + '>' + tr('ue.wave.any') + '</option>' +
+      ED.level.sites.map((_, j) => '<option value="' + j + '"' + (w.s === j ? ' selected' : '') + '>' + tr('ue.site', { n: j + 1 }) + '</option>').join('') + '</select></label>' +
+      '<div class="opt"><span>' + tr('ue.wave.stealth') + '</span><button class="pbtn' + (w.st ? ' sel' : '') + '" id="ue-w-st" aria-pressed="' + !!w.st + '">' + tr(w.st ? 'ue.wave.on' : 'ue.wave.off') + '</button></div>';
+    $('[data-w=add]', body).disabled = W.length >= LM.maxWaves;
+    $('[data-w=dup]', body).disabled = W.length >= LM.maxWaves;
+    $('[data-w=del]', body).disabled = W.length <= 1;
+    $$('[data-st]', card).forEach(b => b.onclick = () => { const k = b.dataset.st, d = +b.dataset.d; edWave(ED.wi, { [k]: W[ED.wi][k] + d * (k === 't' ? 10 : 1) }); });
+    $('#ue-w-s', card).onchange = e => edWave(ED.wi, { s: +e.target.value });
+    $('#ue-w-st', card).onclick = () => edWave(ED.wi, { st: !W[ED.wi].st });
+    $$('.ue-bar', tl).forEach(b => b.onclick = () => { ED.wi = +b.dataset.i; render(); });
+  }
+  $('[data-w=add]', body).onclick = () => edWaveAdd(null, 30);
+  $('[data-w=dup]', body).onclick = () => edWaveAdd(ED.level.waves[edWaveSel()], 10);
+  $('[data-w=del]', body).onclick = () => edWaveDel();
+  EDW = { render };
+  render();
+}
+/* Paso 4: arsenal. Créditos (de 20 en 20), ingresos (de 0,2 en 0,2), defensas permitidas y aviones (0..6 por tipo).
+ * El DDG necesita mar en el encuadre y un puerto; los aviones, una base aérea. Si falta, se desactivan con su aviso
+ * y lo guardado se conserva pero la partida lo ignora (userLevel). */
+function edStep4(body) {
+  const LM = LVL.LIMITS;
+  const stp = (attr, id, label, v, min, max, off, txt) => '<div class="opt ue-wrow"><span>' + label + '</span><div class="ue-stp"><button class="pbtn" data-' + attr + '="' + id + '" data-d="-1" aria-label="-"' + (off || v <= min ? ' disabled' : '') + '>‹</button><b>' + (txt || v) + '</b><button class="pbtn" data-' + attr + '="' + id + '" data-d="1" aria-label="+"' + (off || v >= max ? ' disabled' : '') + '>›</button></div></div>';
+  function render() {
+    if (!body.isConnected || !ED) return;
+    const L = ED.level, base = L.as.some(a => a[0] === 'airbase'), naval = edNaval();   // naval: null mientras carga el mapa mundial
+    body.innerHTML = stp('ar', 'cr', tr('br.credits'), L.cr, LM.crMin, LM.crMax) + stp('ar', 'inc', tr('ue.ar.inc'), L.inc, LM.incMin, LM.incMax, false, L.inc.toFixed(1)) +
+      '<div class="ue-sec">' + tr('tab.def') + '</div><div class="ue-chips">' + LVL.DEFS.map(d => { const off = d === 'ship' && naval !== true, on = !off && L.def.includes(d); return '<button class="pbtn' + (on ? ' sel' : '') + '" data-def="' + d + '" aria-pressed="' + on + '"' + (off ? ' disabled' : '') + '>' + SAM[d].short + '</button>'; }).join('') + '</div>' +
+      (naval === false ? '<p class="sub ue-warn" id="ue-nowater">' + tr('ue.ddg.noWater') + '</p>' : '') +
+      '<div class="ue-sec">' + tr('tab.air') + '</div>' + (base ? '' : '<p class="sub ue-warn" id="ue-nobase">' + tr('ue.air.noBase') + '</p>') +
+      LVL.FLEET.map(f => stp('fl', f, AIR[f].short, L.fleet[f], LM.fleetMin, LM.fleetMax, !base)).join('');
+    $$('[data-ar]', body).forEach(b => b.onclick = () => {
+      const L = ED.level, d = +b.dataset.d;
+      if (b.dataset.ar === 'cr') L.cr = clamp(Math.round(L.cr + 20 * d), LM.crMin, LM.crMax);
+      else L.inc = Math.round(clamp(L.inc + .2 * d, LM.incMin, LM.incMax) * 10) / 10;
+      edPing(); render();
+    });
+    $$('[data-def]', body).forEach(b => b.onclick = () => {
+      const L = ED.level, on = new Set(L.def), d = b.dataset.def;
+      if (on.has(d)) on.delete(d); else on.add(d);
+      L.def = LVL.DEFS.filter(x => on.has(x));   // orden fijo: activar y desactivar deja el mismo nivel (y el mismo hash)
+      edPing(); render();
+    });
+    $$('[data-fl]', body).forEach(b => b.onclick = () => { const L = ED.level, f = b.dataset.fl; L.fleet[f] = clamp(L.fleet[f] + +b.dataset.d, LM.fleetMin, LM.fleetMax); edPing(); render(); });
+  }
+  render();
+  if (edNaval() === null) loadWorld().then(render, () => {});
+}
+function showEditor(key, step = 1) {
+  if (!ED || !key || ED.key !== key) {
+    const rec = key ? LVLS.get(key) : null;
+    if (rec && rec.origin === 'mine') ED = { key, level: rec.level, step: 1, dirty: false };
+    else {
+      const L = LVL.blankLevel(); L.name = tr('ue.new.name').slice(0, LVL.LIMITS.name); L.author = String(SET.nick || '').slice(0, LVL.LIMITS.author);
+      ED = { key: ueKey(), level: L, step: 1, dirty: true };
+    }
+  }
+  ED.step = clamp(Math.round(+step) || 1, 1, ED_STEPS);
+  const s = ED.step;
+  const o = showOverlay('<h2>' + tr('ue.ed.title') + '</h2><div class="ue-head"><label class="ue-name"><span>' + tr('ue.name') + '</span><input id="ue-name" type="text" maxlength="' + LVL.LIMITS.name + '" autocomplete="off" spellcheck="false"></label>' +
+    '<button class="pbtn" data-a="brief" aria-expanded="false">' + tr('ue.brief') + '</button></div>' +
+    '<textarea id="ue-brief" class="hidden" rows="3" maxlength="' + LVL.LIMITS.brief + '" placeholder="' + tr('ue.brief.ph') + '"></textarea>' +
+    '<div class="ue-step"><b>' + s + ' / ' + ED_STEPS + '</b> · ' + tr('ue.step.' + s) + '</div><div id="ue-body"></div><p class="sub" id="ue-hint"></p>' +
+    '<div class="row3"><button class="big" data-a="back">' + tr('back') + '</button><button class="big" data-a="test">' + tr('ue.test') + '</button><button class="big go" data-a="next">' + tr(s < ED_STEPS ? 'ue.next' : 'ue.done') + '</button></div>');
+  o.firstChild.classList.add('ue-ed');
+  const name = $('#ue-name', o), brief = $('#ue-brief', o), hint = $('#ue-hint', o);
+  name.value = ED.level.name || ''; brief.value = ED.level.brief || '';
+  const tbtn = $('[data-a=test]', o);
+  let hk = null;   // clave del aviso mostrado: los avisos de requisitos se apagan solos al dejar de cumplirse
+  const say = k => { hk = k; hint.textContent = k ? tr(k) : ''; };
+  const refresh = () => {
+    if (!hint.isConnected || !ED) return;
+    const why = edBlock(), tw = why || edTestBlock();
+    $('[data-a=next]', o).disabled = !!why; tbtn.disabled = !!why;
+    tbtn.setAttribute('aria-disabled', String(!!tw)); tbtn.classList.toggle('off', !!tw); tbtn.title = tw ? tr(tw) : '';   // pulsarlo explica qué falta
+    if (why) say(why); else if (hk && hk !== 'ue.err.store' && hk !== 'ue.area.fail' && hk !== tw && hk !== edStepBlock(s)) say(null);
+  };
+  let rq = 0;
+  edRefresh = () => { if (!rq) rq = requestAnimationFrame(() => { rq = 0; refresh(); }); };
+  const leave = then => { if (!edSave()) { say('ue.err.store'); return; } then(); };   // entre pasos: si no se guarda, se queda aquí y avisa
+  const exit = () => showUserLevels('mine', edSave() ? '' : tr('ue.err.store'));   // salir nunca queda bloqueado por el almacenamiento
+  name.oninput = () => { ED.level.name = name.value.slice(0, LVL.LIMITS.name); ED.dirty = true; refresh(); };   // al momento: el aviso del nombre no espera al fotograma
+  brief.oninput = () => { ED.level.brief = brief.value.slice(0, LVL.LIMITS.brief); ED.dirty = true; };
+  $('[data-a=brief]', o).onclick = e => { const open = brief.classList.toggle('hidden') === false; e.currentTarget.setAttribute('aria-expanded', String(open)); if (open) brief.focus(); };
+  EDW = null;
+  [edStep1, edStep2, edStep3, edStep4][s - 1]($('#ue-body', o));
+  $('[data-a=back]', o).onclick = () => s > 1 ? leave(() => showEditor(ED.key, s - 1)) : exit();
+  const next = () => {
+    if (!hint.isConnected) return;   // el editor ya no está en pantalla (p. ej. el mundo tardó en cargar)
+    const why = edStepBlock(s); if (why) { say(why); return; }
+    if (s < ED_STEPS) leave(() => showEditor(ED.key, s + 1)); else exit();
+  };
+  const withWorld = go => { if (window.C2_WORLD) go(); else loadWorld().then(go, () => { if (hint.isConnected) say('ue.area.fail'); }); };   // el requisito del área necesita el mapa mundial
+  $('[data-a=next]', o).onclick = () => {
+    if (edBlock()) return refresh();
+    if (s === 1 || s === 4) withWorld(next); else next();   // paso 4: el DDG cuenta solo si se sabe que hay mar
+  };
+  // Probar: desde cualquier paso, con los mínimos de todos. Guarda la versión saneada (canónica) y juega exactamente esa,
+  // para que una victoria tenga el mismo hash que lo guardado (markWon) y cualquier edición posterior lo cambie.
+  tbtn.onclick = () => {
+    if (edBlock()) return refresh();
+    withWorld(() => {
+      if (!hint.isConnected || !ED) return;
+      const why = edTestBlock(); if (why) { say(why); return; }
+      ED.level = LVL.validateLevel(ED.level); ED.dirty = true;
+      edSave();   // sin almacenamiento se juega igual desde memoria
+      startUserLevel(JSON.parse(JSON.stringify(ED.level)), { key: ED.key, back: 'editor' });   // copia: la partida no comparte objeto con el editor
+    });
+  };
+  refresh();
+  if (!window.C2_WORLD) loadWorld().then(edRefresh, () => {});   // Probar comprueba el área y el mar con el mapa mundial
 }
 function showModeBrief(cfg) {
   const lv = buildModeLevel(cfg), p = progress();
@@ -2777,7 +3485,7 @@ function showSaveTools(back) {
     '<p class="sub" id="sv-msg"></p><button class="big" data-a="back">' + tr('back') + '</button>');
   const msg = (t, bad) => { const m = $('#sv-msg', o); m.textContent = t; m.style.color = bad ? 'var(--red)' : 'var(--green)'; };
   $('[data-a=copy]', o).onclick = () => { const ta = $('#sv-out', o); ta.select(); let ok = false; try { if (navigator.clipboard) { navigator.clipboard.writeText(code); ok = true; } else ok = document.execCommand('copy'); } catch (e) { /* se queda seleccionado */ } msg(ok ? tr('sv.copied') : tr('sv.copyManual'), !ok); };
-  $('[data-a=share]', o).onclick = () => { if (navigator.share) navigator.share({ title: 'C2 HELL', text: code }).catch(() => { /* cancelado */ }); else msg(tr('sv.noShare'), true); };
+  $('[data-a=share]', o).onclick = () => shareText(code, () => msg(tr('sv.noShare'), true));
   $('[data-a=file]', o).onclick = () => { try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([code], { type: 'text/plain' })); a.download = 'c2hell-save.txt'; document.body.appendChild(a); a.click(); a.remove(); msg(tr('sv.saved')); } catch (e) { msg(tr('sv.copyManual'), true); } };
   confirmBtn($('[data-a=imp]', o), () => { if (importSave($('#sv-in', o).value)) { checkAch(true); msg(tr('sv.ok')); } else msg(tr('sv.bad'), true); }, tr('sv.confirm'));
   if (net) {
@@ -3071,11 +3779,11 @@ function showMenu() {
     '<nav class="mnav"><div class="menu-primary">' + (hasRes ? tile('resume', tr('m.resume'), 'res') : '') +
     tile('campaigns', tr('m.campaigns'), 'hero go', tr('m.campaigns.sub')) +
     '</div>' +
-    '<div class="menu-utility">' + tile('modes', tr('m.modes'), 'utility', tr('m.modes.sub')) + tile('ach', tr('m.ach', { a: Object.keys(progress().ach).length, b: ACH.length }), 'utility', tr('m.ach.sub')) + '</div>' +
+    '<div class="menu-utility">' + tile('modes', tr('m.modes'), 'utility', tr('m.modes.sub')) + tile('ach', tr('m.ach', { a: Object.keys(progress().ach).length, b: ACH.length }), 'utility', tr('m.ach.sub')) + tile('editor', tr('m.editor'), 'utility', tr('m.editor.sub')) + '</div>' +
     '<div class="mbar">' + tile('help', tr('m.help'), 'sm') + tile('set', tr('m.set'), 'sm') + (hasStore ? tile('store', '🔓 ' + tr('st.title'), 'sm store') : '') + '</div></nav>');
   o.firstChild.classList.add('menu'); menuRadar(o);
   if ($('[data-a=store]', o)) $('[data-a=store]', o).onclick = () => showStore(showMenu);
-  $('[data-a=campaigns]', o).onclick = showCampaigns; $('[data-a=modes]', o).onclick = showModes; $('[data-a=ach]', o).onclick = () => showAch(showMenu); $('[data-a=help]', o).onclick = () => showHelp(showMenu); $('[data-a=set]', o).onclick = () => showSettings(showMenu);
+  $('[data-a=campaigns]', o).onclick = showCampaigns; $('[data-a=modes]', o).onclick = showModes; $('[data-a=editor]', o).onclick = () => showUserLevels(); $('[data-a=ach]', o).onclick = () => showAch(showMenu); $('[data-a=help]', o).onclick = () => showHelp(showMenu); $('[data-a=set]', o).onclick = () => showSettings(showMenu);
   const r = $('[data-a=resume]', o); if (r) r.onclick = () => o.classList.add('hidden');
 }
 function showCampaigns() {
@@ -3306,8 +4014,8 @@ function showReport(back) {
 function showPause() {
   if (!G || G.demo || G.over) { showMenu(); return; }
   const was = G.speed; if (was > 0) resumeSpeed = was; setSpeed(0);
-  const o = showOverlay('<h2>' + tr('pz.title') + '</h2><div class="kv"><span>' + tr('pz.level') + '</span><span>' + G.n + ' — ' + G.lv.name + '</span><span>' + tr('pz.time') + '</span><span>' + mmss(G.t) + '</span><span>' + tr('p.integrity') + '</span><span>' + Math.round(integrity()) + '%</span><span>' + tr('pz.credits') + '</span><span>' + Math.floor(G.credits) + '</span></div>' +
-    '<div class="mdl"><b>' + tr('br.medals') + '</b>' + medalsFor(G.lv).map(m => { const sv = medalLive(m); return '<div class="mrow ' + sv + '"><span>' + (sv === 'ok' ? '✔ ' : sv === 'fail' ? '✕ ' : '○ ') + tr('medal.' + m.id) + '</span><span class="amber">+' + m.pm + '</span></div>'; }).join('') + '</div>' +
+  const o = showOverlay('<h2>' + tr('pz.title') + '</h2><div class="kv"><span>' + tr('pz.level') + '</span><span>' + (G.lv.user ? '' : G.n + ' — ') + G.lv.name + '</span><span>' + tr('pz.time') + '</span><span>' + mmss(G.t) + '</span><span>' + tr('p.integrity') + '</span><span>' + Math.round(integrity()) + '%</span><span>' + tr('pz.credits') + '</span><span>' + Math.floor(G.credits) + '</span></div>' +
+    (G.lv.user ? '' : '<div class="mdl"><b>' + tr('br.medals') + '</b>' + medalsFor(G.lv).map(m => { const sv = medalLive(m); return '<div class="mrow ' + sv + '"><span>' + (sv === 'ok' ? '✔ ' : sv === 'fail' ? '✕ ' : '○ ') + tr('medal.' + m.id) + '</span><span class="amber">+' + m.pm + '</span></div>'; }).join('') + '</div>') +   // los niveles de jugador no dan medallas ni PM
     '<button class="big go" data-a="res">' + tr('pz.resume') + '</button><button class="big" data-a="restart">' + tr('pz.restart') + '</button><button class="big" data-a="set">' + tr('m.set') + '</button><button class="big" data-a="help">' + tr('m.help') + '</button><button class="big" data-a="rep">🐞 ' + tr('rep.title') + '</button><button class="big" data-a="quit">' + tr('pz.quit') + '</button>');
   const back = () => showPause();
   $('[data-a=res]', o).onclick = () => { o.classList.add('hidden'); if (was > 0) setSpeed(resumeSpeed); };
@@ -3315,7 +4023,7 @@ function showPause() {
   $('[data-a=help]', o).onclick = () => showHelp(() => showPauseKeep(was));
   $('[data-a=rep]', o).onclick = () => showReport(() => showPauseKeep(was));
   confirmBtn($('[data-a=restart]', o), () => newGame(G.n, G.cfg));
-  confirmBtn($('[data-a=quit]', o), () => { G.demo = false; if (G.hist) showCamp(G.hist.camp); else showLevels(); });
+  confirmBtn($('[data-a=quit]', o), () => { G.demo = false; if (G.hist) showCamp(G.hist.camp); else if (G.lv.user) ueBack(G.cfg); else showLevels(); });
 }
 let resumeSpeed = 1;
 function showPauseKeep(was) { if (was > 0) resumeSpeed = was; G.speed = was; showPause(); }
@@ -3542,7 +4250,7 @@ function musicLevel() {
 setInterval(() => {
   SND.setMusic(musicLevel());
   if (!G) return;
-  if (!G.over && !G.demo && ++achTick % 4 === 0) checkAch();
+  if (!G.over && !G.demo && G.mode !== 'user' && ++achTick % 4 === 0) checkAch();   // los niveles de jugador no dan logros
   if (!G.over && !G.demo && G.phase === 'ops') autoResupplyTick();
   refreshTop(); refreshDock(); tutTick();
   if (G.sel) { if (G.sel.kind === 'threat' && !G.sel.ref.alive) hidePanel(); else if (G.sel.kind === 'air' && !G.air.includes(G.sel.ref)) hidePanel(); else renderPanel(); }
@@ -3593,6 +4301,6 @@ function init() {
   requestAnimationFrame(t => { last = t; frame(t); });
   const m = /[?&]level=(\d+)/.exec(location.search); if (m) { $('#overlay').classList.add('hidden'); newGame(+m[1]); }
 }
-window.__C2 = { reportCard, showUpgrades, histGet, savePut, HIST, histLevel, showHist, showCamp, showHistBrief, showArchive, endHist, applyEra, startTutorial, TSTEPS, coachNext, coachEnd, Store, showStore, Net, exportSave, importSave, showSaveTools, showBoard, RP, VO, SND, startReplay, endReplay, applyA11y, musicLevel, SPECIALS, dailyConfig, endlessConfig, buildModeLevel, showModes, showModeBrief, endMode, endlessWave, theaterOf, CAMP_N, THEATERS, DIFF, WEATHER, WX, emRange, runEvent, spawnWave, MEDALS, ACH, COS, checkAch, effLife, medalsFor, endLevel, showEnd, showLevels, showAch, showCosmetics, progress, I18N, tr, applyLang, SET, restockAll, autoResupplyTick, pickEntity, pickTargetFor, showPause, showSettings, tutTick, TUT, get G() { return G; }, get MAP() { return MAP; }, newGame, step, setSpeed, startOps, SAM, AIR, THREAT, makeLevel, placeUnit, launchMission, missionStation, firstReady, bestReady, inPoly, onLand, toggleEmit, emitters, isEmitting, airbases, validPlace, resize, view, UI, select, buildDock, refreshDock };
+window.__C2 = { loadWorld, loadQR, userLevel, startUserLevel, endUser, LVLS, showUserLevels, showShareLevel, showImportLevel, showEditor, get ED() { return ED; }, edTapLatLon, edSetView, edPlace, edWave, showMenu, setEventLogOpen, reportCard, showUpgrades, histGet, savePut, HIST, histLevel, showHist, showCamp, showHistBrief, showArchive, endHist, applyEra, startTutorial, TSTEPS, coachNext, coachEnd, Store, showStore, Net, exportSave, importSave, showSaveTools, showBoard, RP, VO, SND, startReplay, endReplay, applyA11y, musicLevel, SPECIALS, dailyConfig, endlessConfig, buildModeLevel, showModes, showModeBrief, endMode, endlessWave, theaterOf, CAMP_N, THEATERS, DIFF, WEATHER, WX, emRange, runEvent, spawnWave, MEDALS, ACH, COS, checkAch, effLife, medalsFor, endLevel, showEnd, showLevels, showAch, showCosmetics, progress, I18N, tr, applyLang, SET, restockAll, autoResupplyTick, pickEntity, pickTargetFor, showPause, showSettings, tutTick, TUT, get G() { return G; }, get MAP() { return MAP; }, newGame, step, setSpeed, startOps, SAM, AIR, THREAT, makeLevel, placeUnit, launchMission, missionStation, firstReady, bestReady, inPoly, onLand, toggleEmit, emitters, isEmitting, airbases, validPlace, resize, view, UI, select, buildDock, refreshDock };
 init();
 })();

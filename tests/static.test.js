@@ -10,6 +10,15 @@ test('todos los .js del juego compilan', () => {
   for (const f of files) assert.doesNotThrow(() => new vm.Script(rd(f), { filename: f }), f);
 });
 
+// maps_world.js fija los ids de país y la geometría de los niveles compartidos: no puede cambiar sin querer.
+// Si se regenera a propósito (npm run world, world-atlas fijado en package.json), actualizar esta constante a la vez.
+const MAPS_WORLD_SHA256 = 'fac429d6e6d9dc26ada047bf5bd0c7d19af6af2ae4d723fdf5031cb4b58e89d3';
+test('maps_world.js fijado (sha256) y world-atlas con versión exacta', () => {
+  const h = require('crypto').createHash('sha256').update(fs.readFileSync(path.join(root, 'maps_world.js'))).digest('hex');
+  assert.equal(h, MAPS_WORLD_SHA256);
+  assert.match(JSON.parse(rd('package.json')).devDependencies['world-atlas'], /^\d+\.\d+\.\d+$/);
+});
+
 // ---- i18n: cada idioma debe tener las mismas claves que inglés, con los mismos {parámetros} ----
 function loadDicts() {
   const dict = {}; const sb = { I18N: { add(c, o) { dict[c] = Object.assign(dict[c] || {}, o); } }, console };
@@ -180,4 +189,23 @@ test('signing: lee keystore.properties/entorno y falla con mensajes claros', () 
   assert.deepEqual(S.parse('storeFile=C:\\\\claves\\\\a.jks'), { storeFile: 'C:\\claves\\a.jks' });
   assert.ok(/keystore\.properties/.test(rd('.gitignore')), 'keystore.properties fuera de git');
   fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('maps_world.js: whole world, valid and within size budget', () => {
+  const src = rd('maps_world.js'); const w = {}; new vm.Script(src).runInNewContext({ window: w });
+  const W = w.C2_WORLD; assert.equal(W.v, 1); assert.ok(W.c.length >= 230);
+  assert.ok(Buffer.byteLength(src) <= 800 * 1024, 'maps_world.js > 800 KB');
+  const ids = new Set(W.c.map(c => c.id)); assert.equal(ids.size, W.c.length, 'duplicate country ids');
+  for (const c of W.c) { assert.match(c.id, /^(\d{3}|x-[a-z0-9-]+)$/); for (const r of c.r) for (const p of r) assert.ok(Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90); }
+  assert.ok(!/"n"\s*:|name/i.test(src.slice(0, 2000)), 'country names must not ship');
+});
+test('maps_world.js is lazy: not in index.html, but precached and built', () => {
+  assert.ok(!/maps_world\.js/.test(rd('index.html'))); assert.ok(/maps_world\.js/.test(rd('sw.js'))); assert.ok(/maps_world\.js/.test(rd('tools/build_www.js')));
+});
+test('vendor/qrcode.js is lazy, licensed, precached and built', () => {
+  assert.ok(!/qrcode/.test(rd('index.html')), 'no script tag: loaded on demand');
+  assert.ok(/'vendor\/qrcode\.js'/.test(rd('sw.js')), 'precached');
+  assert.ok(/copyDir\(path\.join\(root, 'vendor'\)/.test(rd('tools/build_www.js')), 'copied by build_www');
+  const q = rd('vendor/qrcode.js'); assert.ok(/Copyright \(c\) 2009 Kazuhiko Arase/.test(q) && /MIT license/.test(q), 'licence header kept');
+  assert.ok(!/"qrcode-generator"/.test(JSON.stringify(require('../package.json').dependencies || {})), 'not a runtime dependency');
 });
