@@ -2840,12 +2840,26 @@ function ueQR(cv, code) {   // corrección M, módulos negros sobre blanco con m
   cv.width = cv.height = m * k; c.fillStyle = '#fff'; c.fillRect(0, 0, m * k, m * k); c.fillStyle = '#000';
   for (let r = 0; r < n; r++) for (let x = 0; x < n; x++) if (q.isDark(r, x)) c.fillRect((x + 4) * k, (r + 4) * k, k, k);
 }
+// Hoja de compartir del sistema con un texto: en la app, el plugin @capacitor/share (el WebView de Android no tiene
+// navigator.share); en la web, navigator.share; si no hay ninguno, noShare(). Cancelar no es un error.
+function shareText(text, noShare) {
+  const C = window.Capacitor, S = C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.Share;
+  const quiet = () => { /* cancelado */ };
+  if (S) { try { Promise.resolve(S.share({ title: 'C2 HELL', text })).catch(quiet); } catch (e) { quiet(); } return; }
+  if (navigator.share) { navigator.share({ title: 'C2 HELL', text }).catch(quiet); return; }
+  noShare();
+}
 async function showShareLevel(key) {
   const rec = LVLS.get(key);
   if (!LVLS.canShare(rec)) return;
   const L = rec.level;
   let code;
-  try { code = await LVL.encodeLevel(L); } catch (e) { return; }
+  try { code = await LVL.encodeLevel(L); } catch (e) {   // sin deflate-raw (navegador antiguo) no hay código posible
+    const u = showOverlay('<h2>' + tr('ue.share.title') + '</h2><p class="sub ue-sname"></p><p class="sub" id="ue-smsg" style="color:var(--red)">' + tr(e && e.err === 'unsupported' ? 'ue.err.unsupported' : 'ue.err.bad') + '</p><button class="big" data-a="back">' + tr('back') + '</button>');
+    $('.ue-sname', u).textContent = L.name;
+    $('[data-a=back]', u).onclick = () => showUserLevels(rec.origin);
+    return;
+  }
   const o = showOverlay('<h2>' + tr('ue.share.title') + '</h2><p class="sub ue-sname"></p><p>' + tr('ue.share.intro') + '</p><textarea id="ue-code" readonly rows="4"></textarea>' +
     '<div class="ue-2"><button class="big" data-a="copy">' + tr('sv.copy') + '</button><button class="big" data-a="share">' + tr('sv.share') + '</button></div>' +
     '<div class="ue-qr"><canvas id="ue-qr" width="0" height="0" role="img" aria-label="' + tr('ue.qr') + '"></canvas></div><p class="sub" id="ue-smsg"></p><button class="big" data-a="back">' + tr('back') + '</button>');
@@ -2857,7 +2871,7 @@ async function showShareLevel(key) {
     ta.focus(); ta.select();
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(() => msg(tr('sv.copied')), byHand); else byHand();
   };
-  $('[data-a=share]', o).onclick = () => { if (navigator.share) navigator.share({ title: 'C2 HELL', text: tr('ue.share.msg', { name: L.name }) + '\n' + code }).catch(() => { /* cancelado */ }); else msg(tr('sv.noShare'), true); };
+  $('[data-a=share]', o).onclick = () => shareText(tr('ue.share.msg', { name: L.name }) + '\n' + code, () => msg(tr('sv.noShare'), true));
   $('[data-a=back]', o).onclick = () => showUserLevels(rec.origin);
   const qrFail = () => { if (cv.isConnected) { cv.remove(); msg(tr('ue.qr.fail'), true); } };
   loadQR().then(() => { if (!cv.isConnected) return; try { ueQR(cv, code); } catch (e) { qrFail(); } }, qrFail);
@@ -2911,7 +2925,7 @@ function showImportLevel() {
     const my = ++seq; say(''); prev.replaceChildren();
     const r = await LVL.decodeLevel($('#ue-in', o).value);
     if (my !== seq || !prev.isConnected) return;   // otra lectura más reciente, o ya se salió de la pantalla
-    if (!r.ok) return say(tr(r.err === 'newer' ? 'ue.err.newer' : 'ue.err.bad'), true);
+    if (!r.ok) return say(tr(r.err === 'newer' ? 'ue.err.newer' : r.err === 'unsupported' ? 'ue.err.unsupported' : 'ue.err.bad'), true);
     ueImportCard(prev, r.level, say);
   };
   $('[data-a=back]', o).onclick = () => showUserLevels('recv');
@@ -3471,7 +3485,7 @@ function showSaveTools(back) {
     '<p class="sub" id="sv-msg"></p><button class="big" data-a="back">' + tr('back') + '</button>');
   const msg = (t, bad) => { const m = $('#sv-msg', o); m.textContent = t; m.style.color = bad ? 'var(--red)' : 'var(--green)'; };
   $('[data-a=copy]', o).onclick = () => { const ta = $('#sv-out', o); ta.select(); let ok = false; try { if (navigator.clipboard) { navigator.clipboard.writeText(code); ok = true; } else ok = document.execCommand('copy'); } catch (e) { /* se queda seleccionado */ } msg(ok ? tr('sv.copied') : tr('sv.copyManual'), !ok); };
-  $('[data-a=share]', o).onclick = () => { if (navigator.share) navigator.share({ title: 'C2 HELL', text: code }).catch(() => { /* cancelado */ }); else msg(tr('sv.noShare'), true); };
+  $('[data-a=share]', o).onclick = () => shareText(code, () => msg(tr('sv.noShare'), true));
   $('[data-a=file]', o).onclick = () => { try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([code], { type: 'text/plain' })); a.download = 'c2hell-save.txt'; document.body.appendChild(a); a.click(); a.remove(); msg(tr('sv.saved')); } catch (e) { msg(tr('sv.copyManual'), true); } };
   confirmBtn($('[data-a=imp]', o), () => { if (importSave($('#sv-in', o).value)) { checkAch(true); msg(tr('sv.ok')); } else msg(tr('sv.bad'), true); }, tr('sv.confirm'));
   if (net) {
