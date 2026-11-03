@@ -280,6 +280,127 @@ test('next needs both sides', async () => {
   assert.match(await pg.evaluate(() => document.querySelector('#overlay .ue-step').textContent), /2 \/ 4/);
   noErrs(pg); await pg.context().close();
 });
+// ---- editor, paso 2: bases y objetivo (vista nueva: España centrada, [40, -3.7, 10]) ----
+const edBases = async (pg, sides) => {
+  await pg.evaluate(s => { __C2.showEditor(); Object.assign(__C2.ED.level.sides, s || {}); __C2.showEditor(__C2.ED.key, 2); }, sides);
+  await pg.waitForFunction(() => window.C2_WORLD && document.querySelector('#overlay #ue-cv2'));
+};
+const toasts = pg => pg.evaluate(() => [...document.querySelectorAll('#toasts div')].map(d => d.textContent));
+test('port must be coastal', async () => {
+  const pg = await page('lang=en&nointro'); await edBases(pg);
+  // Puntos comprobados con isCoast sobre el mundo real: Valencia (orilla) sí, Madrid (interior) no
+  const chk = await pg.evaluate(() => { const L = window.C2_LEVEL, T = L.worldTheater(__C2.ED.level, window.C2_WORLD, 1500); return [L.isCoast(T, 39.46, -0.32), L.isCoast(T, 40, -3.7)]; });
+  assert.deepEqual(chk, [true, false]);
+  const r = await pg.evaluate(() => { const A = __C2, ok = A.edPlace('port', 40, -3.7); return { ok, as: A.ED.level.as.slice() }; });
+  assert.deepEqual(r, { ok: false, as: [] });
+  assert.ok((await toasts(pg)).includes(await pg.evaluate(() => __C2.tr('ue.err.coast'))), 'avisa con ue.err.coast');
+  const r2 = await pg.evaluate(() => { const A = __C2, ok = A.edPlace('port', 39.46, -0.32); return { ok, as: A.ED.level.as.slice(), dirty: A.ED.dirty }; });
+  assert.deepEqual(r2, { ok: true, as: [['port', 39.46, -0.32]], dirty: true });
+  assert.equal(await pg.evaluate(() => __C2.edPlace('capital', 39.6, 1.2)), false, 'el agua no admite bases');
+  assert.equal(await pg.evaluate(() => __C2.edPlace('capital', 30, -3.7)), false, 'fuera del encuadre no se coloca');
+  noErrs(pg); await pg.context().close();
+});
+test('site on own land warns but places', async () => {
+  const pg = await page('lang=en&nointro'); await edBases(pg, { 724: 'f', 620: 'h' });
+  const warn = await pg.evaluate(() => __C2.tr('ue.warn.side'));
+  assert.equal(await pg.evaluate(() => __C2.edPlace('site', 39.6, 1.2)), true, 'un sitio puede ir en el agua');
+  assert.ok(!(await toasts(pg)).includes(warn), 'en el agua no avisa');
+  assert.equal(await pg.evaluate(() => __C2.edPlace('site', 40, -3.7)), true);
+  assert.ok((await toasts(pg)).includes(warn), 'sitio en tierra propia: avisa');
+  assert.deepEqual(await pg.evaluate(() => __C2.ED.level.sites), [[39.6, 1.2], [40, -3.7]]);
+  await pg.evaluate(() => document.querySelectorAll('#toasts div').forEach(d => d.remove()));
+  assert.equal(await pg.evaluate(() => __C2.edPlace('airbase', 40.5, -3.5)), true);
+  assert.ok(!(await toasts(pg)).includes(warn), 'base en tierra propia: sin aviso');
+  assert.equal(await pg.evaluate(() => __C2.edPlace('capital', 39.6, -8)), true, 'en tierra hostil (Portugal) se coloca');
+  assert.ok((await toasts(pg)).includes(warn), 'base propia en tierra hostil: avisa');
+  const vis = await pg.evaluate(() => {   // #toasts no recibe punteros: se habilitan un momento para que elementFromPoint lo encuentre
+    const box = document.getElementById('toasts'), d = box.querySelector('div'); box.style.pointerEvents = d.style.pointerEvents = 'auto';
+    const r = d.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); box.style.pointerEvents = d.style.pointerEvents = '';
+    return r.width > 0 && (d.contains(e) || e === d);
+  });
+  assert.ok(vis, 'el aviso se ve por encima del editor');
+  noErrs(pg); await pg.context().close();
+});
+test('limits', async () => {
+  const pg = await page('lang=en&nointro'); await edBases(pg);
+  const r = await pg.evaluate(() => {
+    const A = __C2, pts = [[40, -3.7], [41, -4], [39, -4], [40, -5], [41, -2], [38.5, -3], [42, -5], [40, -2], [39.5, -6]];
+    const ok = pts.map(p => A.edPlace('airbase', p[0], p[1]));
+    const s = [0, 1, 2, 3, 4, 5, 6].map(i => A.edPlace('site', 37 + i * 0.5, -1));
+    return { ok, n: A.ED.level.as.length, s, ns: A.ED.level.sites.length, max: [window.C2_LEVEL.LIMITS.maxAssets, window.C2_LEVEL.LIMITS.maxSites] };
+  });
+  assert.deepEqual(r, { ok: [true, true, true, true, true, true, true, true, false], n: 8, s: [true, true, true, true, true, true, false], ns: 6, max: [8, 6] });
+  noErrs(pg); await pg.context().close();
+});
+test('goal keep index follows deletes', async () => {
+  const pg = await page('lang=en&nointro'); await edBases(pg);
+  await pg.evaluate(() => { const A = __C2; A.edPlace('capital', 40, -3.7); A.edPlace('airbase', 41, -4); A.edPlace('airbase', 38.5, -3); A.showEditor(A.ED.key, 2); });
+  await pg.click('#overlay [data-goal=keep]');
+  await pg.selectOption('#overlay #ue-goal-a', '2');
+  await pg.fill('#overlay #ue-goal-min', '70');
+  assert.deepEqual(await pg.evaluate(() => __C2.ED.level.goal), { t: 'keep', a: 2, min: 70 });
+  const r = await pg.evaluate(() => { const A = __C2, ok = A.edPlace('erase', 41, -4); return { ok, as: A.ED.level.as.slice(), goal: Object.assign({}, A.ED.level.goal), sel: document.getElementById('ue-goal-a').value }; });
+  assert.deepEqual(r, { ok: true, as: [['capital', 40, -3.7], ['airbase', 38.5, -3]], goal: { t: 'keep', a: 1, min: 70 }, sel: '1' });
+  await pg.evaluate(() => __C2.edPlace('erase', 38.5, -3));
+  assert.deepEqual(await pg.evaluate(() => __C2.ED.level.goal), { t: 'survive' }, 'su base se borró: vuelve a sobrevivir');
+  assert.equal(await pg.evaluate(() => document.querySelector('#overlay [data-goal=survive]').classList.contains('sel')), true);
+  noErrs(pg); await pg.context().close();
+});
+test('site deletes fix waves and strike', async () => {
+  const pg = await page('lang=en&nointro'); await edBases(pg);
+  const r = await pg.evaluate(() => {
+    const A = __C2, L = A.ED.level; [0, 1, 2].forEach(i => A.edPlace('site', 38 + i, -1));
+    L.waves.forEach((w, i) => { w.s = i; });
+    L.goal = { t: 'strike', n: 3 };
+    const ok = A.edPlace('erase', 39, -1), s1 = L.waves.map(w => w.s), g1 = Object.assign({}, L.goal);
+    A.edPlace('erase', 38, -1); const s2 = L.waves.map(w => w.s), g2 = Object.assign({}, L.goal);
+    A.edPlace('erase', 40, -1); const g3 = Object.assign({}, L.goal);
+    return { ok, s1, g1, s2, g2, g3, n: L.sites.length };
+  });
+  assert.deepEqual(r, { ok: true, s1: [0, -1, 1], g1: { t: 'strike', n: 2 }, s2: [-1, -1, 0], g2: { t: 'strike', n: 1 }, g3: { t: 'survive' }, n: 0 });
+  assert.equal(await pg.evaluate(() => __C2.edPlace('erase', 39, -1)), false, 'nada que borrar');
+  noErrs(pg); await pg.context().close();
+});
+test('goal params are bounded', async () => {
+  const pg = await page('lang=en&nointro'); await edBases(pg);
+  await pg.evaluate(() => { const A = __C2; A.edPlace('capital', 40, -3.7); A.edPlace('site', 38, -1); A.edPlace('site', 39, -1); A.showEditor(A.ED.key, 2); });
+  const dis = await pg.evaluate(() => ['survive', 'keep', 'evac', 'strike', 'ace'].map(g => document.querySelector('#overlay [data-goal=' + g + ']').disabled));
+  assert.deepEqual(dis, [false, false, false, false, false]);
+  await pg.click('#overlay [data-goal=strike]');
+  assert.equal(await pg.evaluate(() => document.getElementById('ue-goal-n').max), '2', 'strike ≤ sitios');
+  await pg.fill('#overlay #ue-goal-n', '2');
+  assert.deepEqual(await pg.evaluate(() => __C2.ED.level.goal), { t: 'strike', n: 2 });
+  await pg.click('#overlay [data-goal=ace]');
+  const ace = await pg.evaluate(() => { const i = document.getElementById('ue-goal-n'); return [i.min, i.max, __C2.ED.level.goal]; });
+  assert.deepEqual(ace, ['1', '40', { t: 'ace', n: 5 }]);
+  await pg.click('#overlay [data-goal=evac]');
+  assert.deepEqual(await pg.evaluate(() => __C2.ED.level.goal), { t: 'evac', a: 0 });
+  await pg.click('#overlay [data-goal=survive]');
+  assert.deepEqual(await pg.evaluate(() => __C2.ED.level.goal), { t: 'survive' });
+  assert.deepEqual(await pg.evaluate(() => window.C2_LEVEL.validateLevel(__C2.ED.level).goal), { t: 'survive' });
+  noErrs(pg); await pg.context().close();
+});
+test('bases: tap places at the projected point, Next needs HQ and site', async () => {
+  const pg = await page('lang=en&nointro'); await edBases(pg);
+  await pg.click('#overlay [data-a=next]');
+  const h = await pg.evaluate(() => ({ step: document.querySelector('#overlay .ue-step').textContent, hint: document.getElementById('ue-hint').textContent, need: __C2.tr('ue.bases.need') }));
+  assert.match(h.step, /2 \/ 4/); assert.equal(h.hint, h.need);
+  const tools = await pg.evaluate(() => [...document.querySelectorAll('#overlay [data-tool]')].map(b => b.dataset.tool));
+  assert.deepEqual(tools, ['capital', 'airbase', 'port', 'site', 'erase']);
+  await pg.click('#overlay [data-tool=capital]');
+  let box = await pg.locator('#ue-cv2').boundingBox();   // tras pulsar la herramienta: el overlay puede haberse desplazado
+  await pg.mouse.click(box.x + box.width / 2, box.y + box.height / 2);   // el centro del mapa es el centro de la vista
+  const a = await pg.evaluate(() => __C2.ED.level.as);
+  assert.equal(a.length, 1); assert.equal(a[0][0], 'capital');
+  assert.ok(Math.abs(a[0][1] - 40) < 0.15 && Math.abs(a[0][2] + 3.7) < 0.15, 'proyección inversa: ' + a[0]);
+  await pg.click('#overlay [data-tool=site]');
+  box = await pg.locator('#ue-cv2').boundingBox();
+  await pg.mouse.click(box.x + box.width / 2, box.y + box.height * 0.2);   // dentro del mapa (ocupa todo el alto del lienzo)
+  assert.equal(await pg.evaluate(() => __C2.ED.level.sites.length), 1);
+  await pg.click('#overlay [data-a=next]');
+  assert.match(await pg.evaluate(() => document.querySelector('#overlay .ue-step').textContent), /3 \/ 4/);
+  noErrs(pg); await pg.context().close();
+});
 for (const mode of ['daily', 'endless']) test('simulación · modo ' + mode, async () => {
   const pg = await page('lang=en&unlock&nointro'); const r = await play(pg, { mode, defend: true, max: 6000 }); assert.deepEqual(r.bad, []); noErrs(pg); await pg.context().close();
 });

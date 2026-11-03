@@ -2828,6 +2828,7 @@ function edSave() {
 function edBlock() { return String(ED.level.name || '').trim() ? null : 'ue.name.need'; }
 // Requisito propio de cada paso para pulsar Siguiente (no bloquea Probar). Paso 1: al menos un país propio y uno hostil dentro del encuadre.
 function edStepBlock(s) {
+  if (s === 2) return ED.level.as.some(a => a[0] === 'capital') && ED.level.sites.length ? null : 'ue.bases.need';   // paso 2: un cuartel general y un sitio de lanzamiento
   if (s !== 1) return null;
   const n = LVL.sidesInFrame(ED.level, window.C2_WORLD, computeH());
   return n.f && n.h ? null : 'ue.area.needSides';
@@ -2950,8 +2951,173 @@ function edMap(cv, W) {
   fit(); paint();
   return { cv, draw, fit: () => { fit(); paint(); } };
 }
-addEventListener('resize', () => { if (EDM && EDM.cv.isConnected) EDM.fit(); });
-function edStep2(body) { body.innerHTML = '<p class="sub">' + tr('ue.step.soon') + '</p>'; }
+addEventListener('resize', () => { if (EDM && EDM.cv.isConnected) EDM.fit(); if (EDB && EDB.cv && EDB.cv.isConnected) EDB.fit(); });
+/* Paso 2: bases y objetivo. El teatro encuadrado se dibuja como lo pinta el juego: worldTheater + la proyección de loadTheater
+ * sobre un mapa de 1000 × computeH(), escalado al lienzo. Un toque coloca la herramienta elegida; Borrar quita el símbolo más cercano.
+ * Borrar una base o un sitio corrige los índices que lo apuntan (goal.a, waves[].s, strike.n). */
+let EDB = null;   // { cv, draw, fit, goal } del paso 2 mientras está en pantalla
+let edTool = 'capital';
+let edTc = null;   // caché del teatro: se rehace solo si cambian la vista, los bandos, el alto del mapa o el mundo
+const ED_TOOLS = [['capital', '★'], ['airbase', '✈'], ['port', '⚓'], ['site', '◆'], ['erase', '✕']];
+const ED_GLYPH = { capital: '★', airbase: '✈', port: '⚓' };
+const ED_GOALS = ['survive', 'keep', 'evac', 'strike', 'ace'];
+const ED_ERASE_R = 55;   // radio de Borrar, en unidades de mapa (1000 de ancho): ~15–20 px de dedo en un móvil
+function edTheater() {
+  const H = computeH(), k = H + '|' + JSON.stringify(ED.level.view) + '|' + JSON.stringify(ED.level.sides || {});
+  if (!edTc || edTc.k !== k || edTc.W !== window.C2_WORLD) edTc = { k, W: window.C2_WORLD, H, T: LVL.worldTheater(ED.level, window.C2_WORLD, H) };
+  const T = edTc.T;
+  return { T, H, proj: (lat, lon) => [500 + (lon - T.lonC) * T.kx, H / 2 - (lat - T.latC) * T.ky] };   // misma fórmula que loadTheater
+}
+// Los avisos del editor usan los toasts del juego. #app (fixed) es su propio contexto de apilamiento y queda bajo el overlay,
+// así que mientras duran se lleva #toasts al <body> y luego vuelve a su sitio.
+let edToastAt = null;   // { home, next, timer } mientras #toasts está fuera de #mapwrap
+function edToast(key, p) {
+  const box = $('#toasts'); if (!box) return;
+  if (!edToastAt) { edToastAt = { home: box.parentNode, next: box.nextSibling }; document.body.appendChild(box); box.classList.add('ue-top'); }
+  toast(esc(tr(key, p)), 'warn ue');
+  clearTimeout(edToastAt.timer);
+  edToastAt.timer = setTimeout(() => { const h = edToastAt; edToastAt = null; box.classList.remove('ue-top'); h.home.insertBefore(box, h.next && h.next.parentNode === h.home ? h.next : null); }, 4000);   // el toast dura 3,8 s
+}
+function edDelAsset(i) {
+  const L = ED.level, g = L.goal;
+  L.as.splice(i, 1);
+  if (g && (g.t === 'keep' || g.t === 'evac')) { if (g.a === i) L.goal = { t: 'survive' }; else if (g.a > i) g.a--; }
+}
+function edDelSite(j) {
+  const L = ED.level, g = L.goal;
+  L.sites.splice(j, 1);
+  for (const w of L.waves || []) { if (w.s === j) w.s = -1; else if (w.s > j) w.s--; }
+  if (g && g.t === 'strike') { if (!L.sites.length) L.goal = { t: 'survive' }; else g.n = Math.min(g.n, L.sites.length); }
+}
+// Coloca (o borra con 'erase') en lat/lon. Devuelve true si cambió el nivel.
+function edPlace(tool, lat, lon) {
+  if (!ED || !window.C2_WORLD || !isFinite(lat) || !isFinite(lon)) return false;
+  lat = Math.round(lat * 100) / 100; lon = Math.round(lon * 100) / 100;   // la misma precisión que guarda validateLevel
+  const { T, H, proj } = edTheater(), L = ED.level, LM = LVL.LIMITS, p = proj(lat, lon);
+  if (p[0] < 0 || p[0] > 1000 || p[1] < 0 || p[1] > H) return false;   // solo dentro del encuadre
+  if (tool === 'erase') {
+    let best = null, bd = ED_ERASE_R;
+    const near = (q, hit) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d <= bd) { bd = d; best = hit; } };
+    L.as.forEach((a, i) => near(proj(a[1], a[2]), ['a', i]));
+    L.sites.forEach((s, i) => near(proj(s[0], s[1]), ['s', i]));
+    if (!best) return false;
+    if (best[0] === 'a') edDelAsset(best[1]); else edDelSite(best[1]);
+  } else if (tool === 'site') {
+    if (L.sites.length >= LM.maxSites) { edToast('ue.err.full', { n: LM.maxSites }); return false; }
+    L.sites.push([lat, lon]);
+    if (LVL.pointSide(T, lat, lon) === 'f') edToast('ue.warn.side');   // sitio enemigo en tierra propia: se permite, pero avisa
+  } else if (ED_GLYPH[tool]) {
+    if (L.as.length >= LM.maxAssets) { edToast('ue.err.full', { n: LM.maxAssets }); return false; }
+    const s = LVL.pointSide(T, lat, lon);
+    if (s === null) { edToast('ue.err.land'); return false; }
+    if (tool === 'port' && !LVL.isCoast(T, lat, lon)) { edToast('ue.err.coast'); return false; }
+    L.as.push([tool, lat, lon]);
+    if (s === 'h') edToast('ue.warn.side');   // base propia en tierra hostil: se permite, pero avisa
+  } else return false;
+  ED.dirty = true;
+  if (EDB) { EDB.draw(); EDB.goal(); }
+  return true;
+}
+function edGoalHtml() {
+  const L = ED.level, g = L.goal || { t: 'survive' }, dis = { keep: !L.as.length, evac: !L.as.length, strike: !L.sites.length }, num = {};
+  let h = '<div class="ue-goalrow"><span>' + tr('ue.goal') + '</span><div class="ue-goals">' + ED_GOALS.map(t => '<button class="pbtn' + (g.t === t ? ' sel' : '') + '" data-goal="' + t + '"' + (dis[t] ? ' disabled' : '') + '>' + tr('ue.goal.' + t) + '</button>').join('') + '</div></div>' +
+    '<p class="sub ue-help">' + tr('ue.goal.d.' + g.t) + '</p>';
+  const field = (id, label, min, max, step, v) => '<label class="opt ue-gf"><span>' + label + '</span><input id="' + id + '" type="number" inputmode="numeric" min="' + min + '" max="' + max + '" step="' + step + '" value="' + v + '"></label>';
+  if (g.t === 'keep' || g.t === 'evac') h += '<label class="opt ue-gf"><span>' + tr('ue.goal.asset') + '</span><select id="ue-goal-a">' + L.as.map((a, i) => { num[a[0]] = (num[a[0]] || 0) + 1; return '<option value="' + i + '"' + (i === g.a ? ' selected' : '') + '>' + ED_GLYPH[a[0]] + ' ' + tr('ue.as.' + a[0], { n: num[a[0]] }) + '</option>'; }).join('') + '</select></label>';
+  if (g.t === 'keep') h += field('ue-goal-min', tr('ue.goal.min'), LVL.LIMITS.keepMin, LVL.LIMITS.keepMax, 5, g.min);
+  if (g.t === 'strike') h += field('ue-goal-n', tr('ue.goal.n.strike'), 1, L.sites.length, 1, g.n);
+  if (g.t === 'ace') h += field('ue-goal-n', tr('ue.goal.n.ace'), LVL.LIMITS.aceMin, LVL.LIMITS.aceMax, 1, g.n);
+  return h;
+}
+function edGoalBind(box, redo) {
+  const L = ED.level;
+  $$('[data-goal]', box).forEach(b => b.onclick = () => {
+    const t = b.dataset.goal; if (L.goal && L.goal.t === t) return;
+    const cap = Math.max(0, L.as.findIndex(a => a[0] === 'capital'));
+    L.goal = t === 'keep' ? { t, a: cap, min: 50 } : t === 'evac' ? { t, a: cap } : t === 'strike' ? { t, n: 1 } : t === 'ace' ? { t, n: 5 } : { t: 'survive' };
+    ED.dirty = true; redo();
+  });
+  const sel = $('#ue-goal-a', box);
+  if (sel) sel.onchange = () => { L.goal.a = +sel.value; ED.dirty = true; };
+  for (const [id, k] of [['ue-goal-min', 'min'], ['ue-goal-n', 'n']]) {
+    const inp = $('#' + id, box); if (!inp) continue;
+    const lo = +inp.min, hi = +inp.max, val = () => clamp(Math.round(+inp.value) || lo, lo, hi);
+    inp.oninput = () => { if (inp.value !== '') { L.goal[k] = val(); ED.dirty = true; } };
+    inp.onchange = () => { L.goal[k] = val(); inp.value = L.goal[k]; ED.dirty = true; };   // al salir del campo, el número mostrado queda acotado
+  }
+}
+function edStep2(body) {
+  body.innerHTML = '<div class="seg ue-tools">' + ED_TOOLS.map(([t, g]) => '<button class="pbtn' + (t === edTool ? ' sel' : '') + '" data-tool="' + t + '"><b>' + g + '</b><span>' + tr('ue.tool.' + t) + '</span></button>').join('') + '</div>' +
+    '<div class="ue-map"><canvas id="ue-cv2"></canvas><p class="sub ue-map-msg">' + tr('ue.area.loading') + '</p></div>' +
+    '<p class="sub ue-help">' + tr('ue.bases.help') + '</p><div id="ue-goal"></div>';
+  $$('[data-tool]', body).forEach(b => b.onclick = () => { edTool = b.dataset.tool; $$('[data-tool]', body).forEach(q => q.classList.toggle('sel', q === b)); });
+  const gbox = $('#ue-goal', body), cv = $('#ue-cv2', body), msg = $('.ue-map-msg', body);
+  const goal = () => { if (!gbox.isConnected || !ED) return; gbox.innerHTML = edGoalHtml(); edGoalBind(gbox, goal); };
+  EDB = null; goal();
+  const fail = () => {
+    if (!cv.isConnected) return;
+    msg.innerHTML = tr('ue.area.fail') + ' <button class="pbtn" data-a="wretry">' + tr('ue.area.retry') + '</button>';
+    $('[data-a=wretry]', msg).onclick = () => { msg.textContent = tr('ue.area.loading'); loadWorld().then(start, fail); };
+  };
+  const start = () => { if (cv.isConnected && ED) { msg.remove(); EDB = Object.assign(edBasesMap(cv), { goal }); } };
+  loadWorld().then(start, fail);
+}
+function edBasesMap(cv) {
+  const c = cv.getContext('2d');
+  let cw = 0, ch = 0, s = 1, ox = 0, raf = 0;
+  const fit = () => {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), H = computeH();
+    cw = cv.clientWidth || 300; s = cw / 1000; ch = H * s;
+    const mx = Math.max(240, innerHeight * 0.55); if (ch > mx) { s = mx / H; ch = mx; }   // mapa alto: se ajusta por altura y se centra
+    ox = (cw - 1000 * s) / 2; ch = Math.round(ch);
+    cv.style.height = ch + 'px'; cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+  const paint = () => {
+    raf = 0;
+    if (!cv.isConnected || !ED || !window.C2_WORLD) return;
+    const { T, H, proj } = edTheater(), L = ED.level, X = p => ox + p[0] * s, Y = p => p[1] * s;
+    c.fillStyle = '#04070a'; c.fillRect(0, 0, cw, ch);
+    c.save(); c.beginPath(); c.rect(ox, 0, 1000 * s, H * s); c.clip();
+    const g = c.createLinearGradient(0, 0, 0, ch); g.addColorStop(0, '#0b1a27'); g.addColorStop(1, '#09141d');
+    c.fillStyle = g; c.fillRect(ox, 0, 1000 * s, H * s);
+    c.lineJoin = 'round'; c.lineWidth = 1.2;
+    for (const co of T.countries) {
+      const st = LAND_SIDE[co.s] || LAND_SIDE.n;
+      c.fillStyle = st[0]; c.strokeStyle = st[1]; c.beginPath();
+      for (const r of co.r) { r.forEach((q, i) => { const p = proj(q[1], q[0]); if (i) c.lineTo(X(p), Y(p)); else c.moveTo(X(p), Y(p)); }); c.closePath(); }
+      c.fill(); c.stroke();
+    }
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    const sym = (p, glyph, col, lab) => {
+      const x = X(p), y = Y(p);
+      c.font = '700 17px ' + getComputedStyle(document.body).fontFamily; c.lineWidth = 3; c.strokeStyle = 'rgba(2,5,8,.9)';
+      c.strokeText(glyph, x, y); c.fillStyle = col; c.fillText(glyph, x, y);
+      if (lab) { c.font = '700 10px monospace'; c.strokeText(lab, x + 11, y - 9); c.fillText(lab, x + 11, y - 9); }
+    };
+    L.sites.forEach((q, i) => sym(proj(q[0], q[1]), '◆', '#ff5a5a', String(i + 1)));
+    L.as.forEach(a => sym(proj(a[1], a[2]), ED_GLYPH[a[0]], a[0] === 'capital' ? '#ffb020' : '#3ea6ff'));
+    c.restore();
+    c.strokeStyle = 'rgba(255,190,80,.9)'; c.lineWidth = 2; c.strokeRect(ox + 1, 1, 1000 * s - 2, H * s - 2);
+  };
+  const draw = () => { if (!raf) raf = requestAnimationFrame(paint); };
+  // Solo toques: el teatro está fijo (se encuadra en el paso 1). Más de 8 px de recorrido no cuenta como toque.
+  let t0 = null;
+  const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.onpointerdown = e => { if (e.pointerType === 'mouse' && e.button !== 0) return; t0 = e.isPrimary ? { id: e.pointerId, p: pos(e) } : null; };
+  cv.onpointermove = e => { if (t0 && t0.id === e.pointerId) { const p = pos(e); if (Math.hypot(p[0] - t0.p[0], p[1] - t0.p[1]) > 8) t0 = null; } };
+  cv.onpointercancel = () => { t0 = null; };
+  cv.onpointerup = e => {
+    if (!t0 || t0.id !== e.pointerId) return;
+    const p = pos(e); t0 = null;
+    if (!ED || !window.C2_WORLD) return;
+    const { T, H } = edTheater(), mx = (p[0] - ox) / s, my = p[1] / s;
+    if (mx < 0 || mx > 1000 || my < 0 || my > H) return;
+    edPlace(edTool, T.latC - (my - H / 2) / T.ky, T.lonC + (mx - 500) / T.kx);   // proyección inversa de loadTheater
+  };
+  fit(); paint();
+  return { cv, draw, fit: () => { fit(); paint(); } };
+}
 function edStep3(body) { body.innerHTML = '<p class="sub">' + tr('ue.step.soon') + '</p>'; }
 function edStep4(body) { body.innerHTML = '<p class="sub">' + tr('ue.step.soon') + '</p>'; }
 function showEditor(key, step = 1) {
@@ -3880,6 +4046,6 @@ function init() {
   requestAnimationFrame(t => { last = t; frame(t); });
   const m = /[?&]level=(\d+)/.exec(location.search); if (m) { $('#overlay').classList.add('hidden'); newGame(+m[1]); }
 }
-window.__C2 = { loadWorld, userLevel, startUserLevel, endUser, LVLS, showUserLevels, showEditor, get ED() { return ED; }, edTapLatLon, edSetView, showMenu, setEventLogOpen, reportCard, showUpgrades, histGet, savePut, HIST, histLevel, showHist, showCamp, showHistBrief, showArchive, endHist, applyEra, startTutorial, TSTEPS, coachNext, coachEnd, Store, showStore, Net, exportSave, importSave, showSaveTools, showBoard, RP, VO, SND, startReplay, endReplay, applyA11y, musicLevel, SPECIALS, dailyConfig, endlessConfig, buildModeLevel, showModes, showModeBrief, endMode, endlessWave, theaterOf, CAMP_N, THEATERS, DIFF, WEATHER, WX, emRange, runEvent, spawnWave, MEDALS, ACH, COS, checkAch, effLife, medalsFor, endLevel, showEnd, showLevels, showAch, showCosmetics, progress, I18N, tr, applyLang, SET, restockAll, autoResupplyTick, pickEntity, pickTargetFor, showPause, showSettings, tutTick, TUT, get G() { return G; }, get MAP() { return MAP; }, newGame, step, setSpeed, startOps, SAM, AIR, THREAT, makeLevel, placeUnit, launchMission, missionStation, firstReady, bestReady, inPoly, onLand, toggleEmit, emitters, isEmitting, airbases, validPlace, resize, view, UI, select, buildDock, refreshDock };
+window.__C2 = { loadWorld, userLevel, startUserLevel, endUser, LVLS, showUserLevels, showEditor, get ED() { return ED; }, edTapLatLon, edSetView, edPlace, showMenu, setEventLogOpen, reportCard, showUpgrades, histGet, savePut, HIST, histLevel, showHist, showCamp, showHistBrief, showArchive, endHist, applyEra, startTutorial, TSTEPS, coachNext, coachEnd, Store, showStore, Net, exportSave, importSave, showSaveTools, showBoard, RP, VO, SND, startReplay, endReplay, applyA11y, musicLevel, SPECIALS, dailyConfig, endlessConfig, buildModeLevel, showModes, showModeBrief, endMode, endlessWave, theaterOf, CAMP_N, THEATERS, DIFF, WEATHER, WX, emRange, runEvent, spawnWave, MEDALS, ACH, COS, checkAch, effLife, medalsFor, endLevel, showEnd, showLevels, showAch, showCosmetics, progress, I18N, tr, applyLang, SET, restockAll, autoResupplyTick, pickEntity, pickTargetFor, showPause, showSettings, tutTick, TUT, get G() { return G; }, get MAP() { return MAP; }, newGame, step, setSpeed, startOps, SAM, AIR, THREAT, makeLevel, placeUnit, launchMission, missionStation, firstReady, bestReady, inPoly, onLand, toggleEmit, emitters, isEmitting, airbases, validPlace, resize, view, UI, select, buildDock, refreshDock };
 init();
 })();
