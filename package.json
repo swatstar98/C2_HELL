@@ -36,6 +36,7 @@
     "@capacitor/core": "^8.5.3",
     "@capacitor/haptics": "^8.0.2",
     "@capacitor/ios": "^8.5.3",
+    "@capacitor/share": "^8.0.3",
     "@capgo/native-purchases": "^8.9.2"
   },
   "devDependencies": {
@@ -47,6 +48,6 @@
     "playwright": "^1.48.0",
     "qrcode-generator": "^2.0.4",
     "topojson-client": "^3.1.0",
-    "world-atlas": "^2.0.2"
+    "world-atlas": "2.0.2"
   }
 }
