@@ -2914,7 +2914,10 @@ function edSave() {
   if (!ED) return true;
   const rec = LVLS.get(ED.key);
   if (rec && !ED.dirty) return true;
-  const ok = LVLS.put(rec ? Object.assign(rec, { level: ED.level }) : { key: ED.key, origin: 'mine', level: ED.level, wonHash: null, best: null });
+  // Se guarda la versión canónica (la misma que juega la lista): así una victoria desde la lista marca este mismo hash.
+  // Un borrador aún no válido se guarda tal cual. ED.level no se toca: el editor sigue con lo que se está escribiendo.
+  const level = LVL.validateLevel(ED.level) || ED.level;
+  const ok = LVLS.put(rec ? Object.assign(rec, { level }) : { key: ED.key, origin: 'mine', level, wonHash: null, best: null });
   if (ok) ED.dirty = false;
   return ok;
 }
