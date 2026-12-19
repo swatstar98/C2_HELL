@@ -236,3 +236,28 @@ C2_HTR('korea', 'fr', {
 "ribbons|3|name":"Distinguished Flying Cross","ribbons|3|desc":"Pour un héroïsme ou un exploit extraordinaire en vol. Obtenez 3 étoiles dans 8 missions.",
 "ribbons|4|name":"Citation présidentielle d'unité","ribbons|4|desc":"Pour des unités ayant fait preuve d'un héroïsme extraordinaire au combat. Terminez les 24 missions."
 });
+/* Pies de las fotos de época de los briefings (hist/korea_photos.js). */
+C2_HTR('korea', 'fr', {"missions|0|photo|c":"Un F-82G Twin Mustang du 68e escadron de chasse tous temps. Cet appareil même, le 46-363, remporta la première victoire aérienne de la guerre au-dessus de Kimpo.",
+"missions|1|photo|c":"Un F9F-2 Panther de l'escadron VF-52 à bord de l'USS Valley Forge, 4 juillet 1950 : le lendemain des premières frappes embarquées.",
+"missions|2|photo|c":"Des armuriers du No. 77 Squadron australien chargent un Mustang à Taegu, 1950. D'ici, le front n'était qu'à quelques minutes.",
+"missions|3|photo|c":"Deux soldats du 27e régiment d'infanterie tirent depuis leur trou sur le périmètre de Pusan, 4 septembre 1950.",
+"missions|4|photo|c":"Le lieutenant Baldomero Lopez franchit la digue de Red Beach à Inchon avec ses Marines, 15 septembre 1950. Il fut tué quelques minutes plus tard.",
+"missions|5|photo|c":"Un Il-10 nord-coréen abandonné dans un hangar détruit de Kimpo, 21 septembre 1950.",
+"missions|6|photo|c":"Des parachutistes américains embarquent pour être largués derrière les lignes ennemies au nord de Pyongyang, 20 octobre 1950.",
+"missions|7|photo|c":"Un MiG-15 photographié pendant un combat aérien au-dessus de la Corée du Nord, 23 novembre 1950.",
+"missions|8|photo|c":"Attaque des ponts du Yalu entre Sinuiju et Andong (aujourd'hui Dandong), novembre 1950. Les pilotes avaient interdiction de franchir le fleuve.",
+"missions|9|photo|c":"Des Marines du périmètre de Hagaru regardent les Corsair larguer du napalm sur les positions chinoises, réservoir de Chosin.",
+"missions|10|photo|c":"Les premiers F-86A Sabre arrivent pour la Corée à bord du porte-avions de transport USS Cape Esperance, novembre 1950.",
+"missions|11|photo|c":"Les charges de démolition détruisent le port de Hungnam à la fin de l'évacuation, 24 décembre 1950. Au large, l'USS Begor.",
+"missions|12|photo|c":"Des réfugiés traversent à pied le fleuve Han gelé en fuyant vers le sud, janvier 1951.",
+"missions|13|photo|c":"Un policier militaire sud-coréen oriente des soldats australiens devant le Capitole de Séoul, détruit après avoir changé quatre fois de mains.",
+"missions|14|photo|c":"Un B-29 du 307e groupe de bombardement frappe un objectif en Corée, vers 1950-51.",
+"missions|15|photo|c":"Des soldats de la 3e division d'infanterie avant une patrouille sur l'Imjin, 17 avril 1951 : cinq jours avant l'offensive.",
+"missions|16|photo|c":"James Jabara, de la 4e escadre de chasse, premier as de l'histoire en combat entre avions à réaction.",
+"missions|17|photo|c":"Des B-26 Invader larguent des bombes de 500 livres sur la Corée du Nord, 18 octobre 1951, en pleine campagne d'interdiction.",
+"missions|18|photo|c":"Un B-29 du 19e groupe de bombardement largue des bombes de 1 000 livres à travers les nuages de Corée, août 1951.",
+"missions|19|photo|c":"La centrale de Sup'ung (Suiho) sur le Yalu, photographiée à très basse altitude par un RF-80 en février 1953.",
+"missions|20|photo|c":"Des F-84E Thunderjet de la 49e ou de la 474e escadre de chasse-bombardement au-dessus de la Corée.",
+"missions|21|photo|c":"Un F3D-2 Skyknight de l'escadron de chasse de nuit des Marines VMF(N)-513 « Flying Nightmares », Corée, vers 1952.",
+"missions|22|photo|c":"Le lieutenant Guy Bordelon près de son Corsair de nuit « Annie-Mo ». À l'été 1953, il abattit cinq « Bedcheck Charlies » : le seul as de l'US Navy en Corée.",
+"missions|23|photo|c":"Le général William K. Harrison (table de gauche) et le général nord-coréen Nam Il signent l'armistice à Panmunjom, juillet 1953."});

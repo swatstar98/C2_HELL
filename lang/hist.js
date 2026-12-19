@@ -118,3 +118,9 @@ I18N.add('en', {"cr.music": "MUSIC", "cr.musicT": "Recorded orchestral instrumen
 I18N.add('fr', {"cr.music": "MUSIQUE", "cr.musicT": "Instruments d’orchestre enregistrés (cor, trompette, cordes, flûte, percussions). Thème original de C2 HELL."});
 I18N.add('de', {"cr.music": "MUSIK", "cr.musicT": "Aufgenommene Orchesterinstrumente (Horn, Trompete, Streicher, Flöte, Schlagwerk). Originalthema von C2 HELL."});
 I18N.add('pt', {"cr.music": "MÚSICA", "cr.musicT": "Instrumentos orquestrais gravados (trompa, trompete, cordas, flauta, percussão). Tema original de C2 HELL."});
+/* Créditos de las fotos de época de los briefings (hist/korea_photos.js, fuentes en hist/img/SOURCES.md). */
+I18N.add('es', { 'cr.photos': 'FOTOGRAFÍAS DE ÉPOCA', 'cr.photosT': 'Fuerza Aérea, Armada, Cuerpo de Marines y Ejército de EE. UU. (National Archives) y Australian War Memorial, vía Wikimedia Commons. Dominio público.' });
+I18N.add('en', { 'cr.photos': 'PERIOD PHOTOGRAPHS', 'cr.photosT': 'US Air Force, Navy, Marine Corps and Army (National Archives) and the Australian War Memorial, via Wikimedia Commons. Public domain.' });
+I18N.add('fr', { 'cr.photos': "PHOTOGRAPHIES D'ÉPOQUE", 'cr.photosT': "US Air Force, US Navy, US Marine Corps et US Army (National Archives) et Australian War Memorial, via Wikimedia Commons. Domaine public." });
+I18N.add('de', { 'cr.photos': 'ZEITGENÖSSISCHE FOTOS', 'cr.photosT': 'US Air Force, Navy, Marine Corps und Army (National Archives) sowie Australian War Memorial, über Wikimedia Commons. Gemeinfrei.' });
+I18N.add('pt', { 'cr.photos': 'FOTOGRAFIAS DE ÉPOCA', 'cr.photosT': 'Força Aérea, Marinha, Corpo de Fuzileiros e Exército dos EUA (National Archives) e Australian War Memorial, via Wikimedia Commons. Domínio público.' });

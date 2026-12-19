@@ -62,7 +62,7 @@ Estado actual: `endpoint` vacío en `config.js` → la app **no hace ninguna pet
 ## 7. Antes de enviar a revisión
 - [ ] URL de privacidad pública funcionando
 - [ ] Data safety + IARC + público objetivo rellenados
-- [ ] AAB firmado con `npm run aab` (tienda activada) y subido a prueba interna → cerrada (14 días, 12 testers) → producción
-- [ ] Productos in-app creados con los IDs de `config.js` (`c2hell_full`, `c2hell_pack_*`, `c2hell_camp_korea`) y **probados con cuenta de pruebas de licencia** (la pasarela nativa no está verificada en dispositivo real)
+- [ ] AAB firmado con `npm run aab` (juego gratis, tienda desactivada) y subido a prueba interna → cerrada (14 días, 12 testers) → producción
+- [ ] Lanzamiento gratis entero: en Play Console «Contiene compras en la aplicación» = No y «Contiene anuncios» = No. (Si más adelante se vende algo: crear los productos y probarlos con cuenta de pruebas de licencia.)
 - [ ] Capturas por idioma y feature graphic subidos
 - [ ] Revisión de la sensibilidad de la campaña de Corea (tono neutral, sin exaltación; ya está redactado como histórico/educativo)

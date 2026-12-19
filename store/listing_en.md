@@ -16,7 +16,7 @@ You are the air defense controller. Place radars, AA batteries and missiles, scr
 HISTORICAL CAMPAIGN: KOREAN WAR (1950–1953)
 24 missions of about 5 minutes recreating real episodes: the Hungnam evacuation, the arrival of the MiG-15, "MiG Alley"… Every mission has its own objective (evacuate, destroy targets, shoot down aircraft, keep an asset alive), a period briefing, historical aircraft and units, and an archive of "what really happened". Your pilots get callsigns and kill marks, you earn campaign decorations, and you can share a mission report.
 
-The first 4 missions of the campaign are free. The full campaign and its own upgrades are a one-time purchase; no subscriptions.
+The whole game is free: every campaign, theatre and mode, with no in-app purchases and no ads.
 Available in English, Spanish, French, German and Portuguese.
 
 A lite simulation: campaigns are representative and educational, not an operational record.

@@ -642,9 +642,7 @@ test('share → import round trip in a second context', async () => {
   await pb.click('#overlay [data-a=play]');
   await pb.waitForFunction(() => __C2.G && __C2.G.mode === 'user', null, { timeout: 15000 });
   assert.deepEqual(await pb.evaluate(() => ({ waves: __C2.G.lv.waves.length, key: __C2.G.cfg.key, world: !!window.C2_WORLD })), { waves: ULVL.waves.length, key: recs[0].key, world: true });
-  // Lo único que falla sin red es el ambiente de la sala (sw.js lo excluye del caché a propósito); su error de consola se descuenta
-  assert.deepEqual([...new Set(failed)].filter(p => p !== '/audio/cic-ambience.mp3'), [], 'nada más pide red');
-  pb.errs = pb.errs.filter(e => e !== 'console: Failed to load resource: net::ERR_INTERNET_DISCONNECTED');
+  assert.deepEqual([...new Set(failed)], [], 'nada pide red');
   noErrs(pb); await pb.context().close();
 });
 test('import renders hostile text literally', async () => {
@@ -825,6 +823,8 @@ test('tienda: apagada (todo abierto), simulada (bloqueos y compras) y real con f
   await pg.evaluate(() => __C2.newGame(13)); assert.match(await pg.innerText('#overlay'), /STORE/i, 'nivel de pago abre la tienda');
   await pg.evaluate(() => __C2.Store.grant('c2hell_pack_taiwan'));
   assert.ok(await pg.evaluate(() => __C2.Store.theater(5) && !__C2.Store.theater(3)), 'un pack abre solo su teatro');
+  const kor = await pg.evaluate(() => { __C2.showCamp('korea'); const o = document.getElementById('overlay'); const buy = !!o.querySelector('[data-a=buy]'), priced = /€/.test(o.innerText); __C2.showStore(); return { buy, priced, store: /korea/i.test(document.getElementById('overlay').innerText) }; });
+  assert.deepEqual(kor, { buy: false, priced: false, store: false }, 'Corea es gratis entera: sin botón de compra, sin precios en la lista y fuera de la tienda');
   await pg.reload(); await pg.waitForFunction(() => window.__C2);
   assert.ok(await pg.evaluate(() => __C2.Store.theater(5)), 'la compra persiste tras recargar'); noErrs(pg); await pg.context().close();
   pg = await page('lang=en&nointro', { store: true, init: () => { window.C2_BILLING = { purchase: id => Promise.resolve(id === 'c2hell_full'), restore: () => Promise.resolve(['c2hell_pack_taiwan']), price: id => '€1.99' }; } });
@@ -862,7 +862,7 @@ test('tienda: código de revisor (solo hash en el código; el real está en stor
 test('compras nativas (plugin simulado): ids incluidos, concesión solo si pagado, restauración filtrada y sincronización al abrir', async () => {
   const init = () => {
     window.__calls = { products: null, purchase: [] };
-    const owned = [{ productIdentifier: 'c2hell_camp_korea', purchaseState: '1' }, { productIdentifier: 'c2hell_pack_taiwan', purchaseState: '2' }, { productIdentifier: 'otro_id', purchaseState: '1' }];
+    const owned = [{ productIdentifier: 'c2hell_pack_balcanes', purchaseState: '1' }, { productIdentifier: 'c2hell_pack_taiwan', purchaseState: '2' }, { productIdentifier: 'otro_id', purchaseState: '1' }];
     window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { NativePurchases: {
       getProducts: o => { window.__calls.products = o.productIdentifiers; return Promise.resolve({ products: o.productIdentifiers.map(i => ({ identifier: i, priceString: '1,23 €' })) }); },
       purchaseProduct: o => { window.__calls.purchase.push(o); if (o.productIdentifier === 'c2hell_pack_iran') return Promise.reject(new Error('User cancelled')); if (o.productIdentifier === 'c2hell_pack_baltico') return Promise.resolve({ purchaseState: '2' }); return Promise.resolve({ purchaseState: '1' }); },
@@ -872,9 +872,10 @@ test('compras nativas (plugin simulado): ids incluidos, concesión solo si pagad
   const pg = await page('lang=en&nointro', { store: true, init });
   assert.equal(await pg.evaluate(() => __C2.Store.mode()), 'live');
   const ids = await pg.evaluate(() => window.__calls.products);
-  assert.ok(ids.includes('c2hell_full') && ids.includes('c2hell_camp_korea') && ids.some(i => i.indexOf('c2hell_pack_') === 0), 'se consultan completo, packs y campañas: ' + ids);
-  await pg.waitForFunction(() => __C2.Store.camp('korea'));
-  assert.ok(await pg.evaluate(() => __C2.Store.camp('korea')), 'al abrir se sincroniza lo ya comprado (campaña de Corea)');
+  assert.ok(ids.includes('c2hell_full') && ids.some(i => i.indexOf('c2hell_pack_') === 0), 'se consultan completo y packs: ' + ids);
+  assert.ok(!ids.some(i => i.indexOf('c2hell_camp_') === 0), 'las campañas gratuitas (Corea) no se consultan como producto: ' + ids);
+  await pg.waitForFunction(() => __C2.Store.ent().packs.balcanes);
+  assert.ok(await pg.evaluate(() => !!__C2.Store.ent().packs.balcanes), 'al abrir se sincroniza lo ya comprado (pack de los Balcanes)');
   assert.ok(!(await pg.evaluate(() => __C2.Store.theater(5))), 'una compra pendiente (estado 2) no concede');
   assert.equal(await pg.evaluate(() => __C2.Store.buy('c2hell_pack_baltico')), false, 'compra pendiente: no se concede');
   assert.equal(await pg.evaluate(() => __C2.Store.buy('c2hell_pack_iran')), false, 'cancelada: false sin error');
@@ -1007,4 +1008,96 @@ test('PWA: el service worker precachea y la app arranca sin red', async () => {
   const keys = await pg.evaluate(() => caches.keys()); assert.ok(keys.some(k => /^c2hell-/.test(k)), 'caché c2hell-* creada: ' + keys);
   await pg.context().setOffline(true); await pg.reload(); await pg.waitForFunction(() => window.__C2 && window.__C2.SET, null, { timeout: 10000 });
   assert.ok(await pg.evaluate(() => { __C2.newGame(1); return !!__C2.G; }), 'juega offline'); await pg.context().close();
+});
+
+/* ---- Audio: ambiente de la sala y transiciones de la música ---- */
+const ambPlay = pg => pg.evaluate(() => { __C2.newGame(1); document.querySelector('#overlay').classList.add('hidden'); __C2.SND.init(); });
+const ambGain = (pg, on) => pg.waitForFunction(on => { const g = __C2.SND.ambGain; return g && (on ? g.gain.value > .1 : g.gain.value < .005); }, on, { timeout: 10000 });
+test('audio: el botón ♪ calla y reanuda el ambiente', async () => {
+  const pg = await page('lang=en&unlock&nointro'); await ambPlay(pg); await ambGain(pg, true);
+  await pg.evaluate(() => document.querySelector('#btn-snd').click()); await ambGain(pg, false);
+  await pg.evaluate(() => document.querySelector('#btn-snd').click()); await ambGain(pg, true);
+  noErrs(pg); await pg.context().close();
+});
+test('audio: el ambiente tiene su propio ajuste, separado de la música', async () => {
+  const pg = await page('lang=en&unlock&nointro'); await ambPlay(pg); await ambGain(pg, true);
+  await pg.evaluate(() => { __C2.showSettings(); document.querySelector('#overlay [data-k=amb]').click(); }); await ambGain(pg, false);
+  assert.equal(await pg.evaluate(() => __C2.SND.musicOn), true);
+  await pg.evaluate(() => { document.querySelector('#overlay [data-k=amb]').click(); document.querySelector('#overlay [data-k=music]').click(); }); await ambGain(pg, true);
+  noErrs(pg); await pg.context().close();
+});
+test('audio: el ambiente no suena en la demo del menú', async () => {
+  const pg = await page('lang=en&unlock&nointro');
+  await pg.evaluate(() => __C2.SND.init()); await pg.waitForTimeout(1500);
+  assert.equal(await pg.evaluate(() => { const g = __C2.SND.ambGain; return !!g && g.gain.value > .005; }), false);
+  await ambPlay(pg); await ambGain(pg, true);
+  noErrs(pg); await pg.context().close();
+});
+test('audio: si el ambiente no carga, un gesto posterior lo reintenta', async () => {
+  const pg = await page('lang=en&unlock&nointro');
+  await pg.evaluate(() => { const f = window.fetch; window.__fail = 0; window.fetch = (u, ...r) => /cic-/.test(String(u)) && !window.__ok ? (window.__fail++, Promise.reject(new Error('x'))) : f(u, ...r); });
+  await ambPlay(pg); await pg.waitForFunction(() => window.__fail === 1, null, { timeout: 5000 });
+  await pg.evaluate(() => { window.__ok = true; __C2.SND.ambRetry = 0; }); await pg.keyboard.press('Shift'); await ambGain(pg, true);
+  noErrs(pg); await pg.context().close();
+});
+test('audio: la intensidad solo cambia a principio de compás y baja con retardo', async () => {
+  const pg = await page('lang=en&unlock&nointro');
+  const r = await pg.evaluate(() => {
+    const S = __C2.SND, m = S.mus = { step: 5, next: 0, lvl: 0 }, o = {};
+    S.setMusic(3); S.musicBar(100); o.mid = m.lvl; m.step = 16; S.musicBar(100); o.up = m.lvl;
+    S.setMusic(1); m.step = 32; S.musicBar(101); o.early = m.lvl;       // empieza a contar la bajada
+    S.setMusic(3); m.step = 48; S.musicBar(103); S.setMusic(1); m.step = 64; S.musicBar(105); o.reset = m.lvl;   // un repunte reinicia la cuenta
+    m.step = 80; S.musicBar(109); o.down = m.lvl; S.mus = null; return o;
+  });
+  assert.deepEqual(r, { mid: 0, up: 3, early: 3, reset: 3, down: 1 });
+  noErrs(pg); await pg.context().close();
+});
+test('audio: un gesto reanuda el contexto «interrupted» de iOS', async () => {
+  const pg = await page('lang=en&unlock&nointro');
+  const n = await pg.evaluate(() => { const S = __C2.SND; S.init(); let n = 0; Object.defineProperty(S.ac, 'state', { configurable: true, get: () => 'interrupted' }); S.ac.resume = () => { n++; return Promise.resolve(); }; S.init(); return n; });
+  assert.equal(n, 1); noErrs(pg); await pg.context().close();
+});
+const theme = (pg, n) => pg.waitForFunction(n => __C2.SND.trk.cur === n, n, { timeout: 15000 });
+const goHist = (pg, camp) => pg.evaluate(c => { __C2.newGame(1, c ? { mode: 'hist', camp: c, m: 1 } : undefined); document.querySelector('#overlay').classList.add('hidden'); __C2.SND.init(); }, camp);
+test('audio: cada campaña tiene su tema de planificación', async () => {
+  const pg = await page('lang=en&unlock&nointro');
+  for (const [c, n] of [[null, 'egmont'], ['korea', 'arirang'], ['iberia_spain', 'leyenda_slow'], ['iberia_england', 'purcell']]) { await goHist(pg, c); await theme(pg, n); }
+  noErrs(pg); await pg.context().close();
+});
+test('audio: en operación suena el tema de combate y al pausar tarda en volver', async () => {
+  const pg = await page('lang=en&unlock&nointro'); await goHist(pg, null); await theme(pg, 'egmont');
+  await pg.evaluate(() => { __C2.startOps(1); document.querySelector('#overlay').classList.add('hidden'); }); await theme(pg, 'mountain');
+  await pg.evaluate(() => __C2.setSpeed(0)); await pg.waitForTimeout(3000);
+  assert.equal(await pg.evaluate(() => __C2.SND.trk.cur), 'mountain'); await theme(pg, 'egmont');
+  noErrs(pg); await pg.context().close();
+});
+test('audio: ♪ y el ajuste Música callan el tema', async () => {
+  const pg = await page('lang=en&unlock&nointro'); await goHist(pg, null); await theme(pg, 'egmont');
+  for (const s of ['#btn-snd', '#btn-snd']) { await pg.evaluate(s => document.querySelector(s).click(), s); }
+  await theme(pg, 'egmont'); await pg.evaluate(() => document.querySelector('#btn-snd').click()); await theme(pg, null);
+  await pg.evaluate(() => { document.querySelector('#btn-snd').click(); }); await theme(pg, 'egmont');
+  await pg.evaluate(() => { __C2.SET.music = false; __C2.applyA11y(); }); await theme(pg, null);
+  noErrs(pg); await pg.context().close();
+});
+test('audio: si los temas no cargan suena la música propia', async () => {
+  const pg = await page('lang=en&unlock&nointro');
+  await pg.evaluate(() => { const f = window.fetch; window.fetch = (u, ...r) => /themes\//.test(String(u)) ? Promise.reject(new Error('x')) : f(u, ...r); });
+  await goHist(pg, 'korea'); await pg.waitForFunction(() => __C2.SND.mus.step > 4, null, { timeout: 15000 });
+  await pg.evaluate(() => { __C2.SND.trk.cur === null || (() => { throw new Error('tema'); })(); });
+  noErrs(pg); await pg.context().close();
+});
+test('audio: con un tema sonando la música propia calla', async () => {
+  const pg = await page('lang=en&unlock&nointro'); await goHist(pg, null); await theme(pg, 'egmont');
+  const s = await pg.evaluate(() => __C2.SND.mus.step); await pg.waitForTimeout(1500);
+  assert.equal(await pg.evaluate(() => __C2.SND.mus.step), s);
+  noErrs(pg); await pg.context().close();
+});
+test('audio: en situación crítica suena Marte (principal e inglesa) o el tema de combate (las demás)', async () => {
+  const pg = await page('lang=en&unlock&nointro');
+  const crit = () => pg.evaluate(() => { __C2.startOps(1); document.querySelector('#overlay').classList.add('hidden'); for (const a of __C2.G.assets) a.hp = a.maxhp * .4; __C2.G.threats.push({ alive: true, get x() { return 0; } }); const l = __C2.musicLevel(); __C2.SND.themeSync(); const c = __C2.SND.trk.cur; __C2.G.threats.pop(); return [l, c]; });
+  await goHist(pg, null); await theme(pg, 'egmont'); assert.deepEqual(await crit(), [3, 'mars']);
+  await goHist(pg, 'korea'); await theme(pg, 'arirang'); assert.deepEqual(await crit(), [3, 'tragic']);
+  await goHist(pg, 'iberia_spain'); await theme(pg, 'leyenda_slow'); assert.deepEqual(await crit(), [3, 'leyenda']);
+  await goHist(pg, 'iberia_england'); await theme(pg, 'purcell'); assert.deepEqual(await crit(), [3, 'mars']);
+  noErrs(pg); await pg.context().close();
 });

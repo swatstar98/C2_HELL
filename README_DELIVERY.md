@@ -51,7 +51,6 @@ El workflow **iOS** compila una build de simulador sin firma (comprueba que el p
 | Compilar el APK/AAB, instalar y jugar en Android | **No probado** (el entorno de desarrollo no tenía Android SDK ni acceso a Google Maven) |
 | Compilar/ejecutar en iOS | **No probado** (necesita macOS/Xcode) |
 | Audio (música, SFX) | Se programa y arranca (AudioContext en estado `running`), pero **no se ha escuchado**; el desbloqueo por gesto y el truco del interruptor de silencio de iOS están sin verificar en dispositivo |
-| Voces del mando (`speechSynthesis`) | La llamada no falla, pero **no se ha oído**; depende de las voces instaladas en el sistema (en algunos Android/WebView puede no haber voz) |
 | Rendimiento en móviles de gama baja | Sin medir |
 
 ### Lista de comprobación en dispositivo real
@@ -90,9 +89,11 @@ server/server.js                                                        ← serv
 | `live` | `store.enabled:true` + app nativa con el plugin | Compra real vía Google Play / StoreKit |
 | `nobilling` | `store.enabled:true` pero sin pasarela | No se puede comprar (falla cerrado, nada se regala) |
 
-**Para publicar con tienda:**
-1. Crea en Play Console y App Store Connect estos productos **únicos / no consumibles**: `c2hell_full`, `c2hell_camp_korea` (campaña histórica de Corea; sus 4 primeras misiones son gratis), `c2hell_pack_baltico`, `c2hell_pack_marrojo`, `c2hell_pack_taiwan`, `c2hell_pack_balcanes` (el id de pack es `c2hell_pack_` + el `id` del teatro en `maps2.js`).
-2. Genera con la tienda activada: `npm run sync:store` (o `npm run android:aab:store`). El workflow `android.yml` ya lo hace para el AAB firmado.
+**Lanzamiento actual: juego gratis entero.** `npm run aab` / `node tools/make_apk.js --release` genera el AAB con la tienda desactivada (todo desbloqueado). Lo de abajo es solo para cuando se venda algo.
+
+**Para publicar con tienda (más adelante):**
+1. Crea en Play Console y App Store Connect estos productos **únicos / no consumibles**: `c2hell_full`, `c2hell_pack_baltico`, `c2hell_pack_marrojo`, `c2hell_pack_taiwan`, `c2hell_pack_balcanes` (el id de pack es `c2hell_pack_` + el `id` del teatro en `maps2.js`).
+2. Genera con la tienda activada: `node tools/make_apk.js --release --store` (o `npm run sync:store` / `npm run android:aab:store`).
 3. iOS: en Xcode añade la capability **In-App Purchase** al target App.
 4. Prueba con cuentas de prueba de licencia (Play) y Sandbox (Apple) **antes** de publicar.
 

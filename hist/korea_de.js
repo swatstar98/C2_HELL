@@ -236,3 +236,28 @@ C2_HTR('korea', 'de', {
 "ribbons|3|name":"Distinguished Flying Cross","ribbons|3|desc":"Für Heldentum oder außergewöhnliche Leistungen im Flug. Erreiche 3 Sterne in 8 Missionen.",
 "ribbons|4|name":"Presidential Unit Citation","ribbons|4|desc":"Für Einheiten mit außergewöhnlichem Heldenmut im Kampf. Schließe alle 24 Missionen ab."
 });
+/* Pies de las fotos de época de los briefings (hist/korea_photos.js). */
+C2_HTR('korea', 'de', {"missions|0|photo|c":"Eine F-82G Twin Mustang der 68th Fighter (All Weather) Squadron. Genau diese Maschine, die 46-363, erzielte über Kimpo den ersten Abschuss des Krieges.",
+"missions|1|photo|c":"Eine F9F-2 Panther der Staffel VF-52 an Bord der USS Valley Forge, 4. Juli 1950: einen Tag nach den ersten Trägerangriffen.",
+"missions|2|photo|c":"Waffenwarte der australischen No. 77 Squadron beladen in Taegu eine Mustang, 1950. Von hier war die Front nur Minuten entfernt.",
+"missions|3|photo|c":"Zwei Soldaten des 27. Infanterieregiments feuern aus ihrem Schützenloch am Pusan-Perimeter, 4. September 1950.",
+"missions|4|photo|c":"Leutnant Baldomero Lopez klettert mit seinen Marines über die Kaimauer von Red Beach in Inchon, 15. September 1950. Minuten später fiel er.",
+"missions|5|photo|c":"Eine verlassene nordkoreanische Il-10 in einem zerstörten Hangar in Kimpo, 21. September 1950.",
+"missions|6|photo|c":"US-Fallschirmjäger steigen für den Absprung hinter den feindlichen Linien nördlich von Pjöngjang ein, 20. Oktober 1950.",
+"missions|7|photo|c":"Eine MiG-15, fotografiert während eines Luftkampfs über Nordkorea, 23. November 1950.",
+"missions|8|photo|c":"Angriff auf die Yalu-Brücken zwischen Sinuiju und Andong (heute Dandong), November 1950. Die Piloten durften den Fluss nicht überfliegen.",
+"missions|9|photo|c":"Marines am Perimeter von Hagaru sehen zu, wie Corsairs Napalm auf chinesische Stellungen werfen, Chosin-Stausee.",
+"missions|10|photo|c":"Die ersten F-86A Sabre treffen an Bord des Transportträgers USS Cape Esperance für Korea ein, November 1950.",
+"missions|11|photo|c":"Sprengladungen zerstören zum Ende der Evakuierung den Hafen von Hungnam, 24. Dezember 1950. Vor der Küste die USS Begor.",
+"missions|12|photo|c":"Flüchtlinge überqueren zu Fuß den zugefrorenen Han auf der Flucht nach Süden, Januar 1951.",
+"missions|13|photo|c":"Ein südkoreanischer Militärpolizist weist australischen Soldaten vor dem Kapitol in Seoul den Weg; das Gebäude ist nach vier Besitzwechseln zerstört.",
+"missions|14|photo|c":"Eine B-29 der 307th Bomb Group bombardiert ein Ziel in Korea, um 1950/51.",
+"missions|15|photo|c":"Soldaten der 3. Infanteriedivision vor einer Patrouille am Imjin, 17. April 1951: fünf Tage vor der Offensive.",
+"missions|16|photo|c":"James Jabara vom 4th Fighter Wing, das erste Ass der Geschichte im Luftkampf zwischen Düsenjägern.",
+"missions|17|photo|c":"B-26 Invader werfen 500-Pfund-Bomben über Nordkorea ab, 18. Oktober 1951, mitten in der Abriegelungskampagne.",
+"missions|18|photo|c":"Eine B-29 der 19th Bomb Group wirft 1.000-Pfund-Bomben durch die Wolken über Korea, August 1951.",
+"missions|19|photo|c":"Das Kraftwerk Sup'ung (Suiho) am Yalu, im Februar 1953 aus sehr geringer Höhe von einer RF-80 fotografiert.",
+"missions|20|photo|c":"F-84E Thunderjets des 49th oder 474th Fighter-Bomber Wing über Korea.",
+"missions|21|photo|c":"Eine F3D-2 Skyknight der Marine-Nachtjagdstaffel VMF(N)-513 „Flying Nightmares“, Korea, um 1952.",
+"missions|22|photo|c":"Leutnant Guy Bordelon neben seiner Nacht-Corsair „Annie-Mo“. Im Sommer 1953 schoss er fünf „Bedcheck Charlies“ ab: das einzige Ass der US Navy in Korea.",
+"missions|23|photo|c":"General William K. Harrison (linker Tisch) und der nordkoreanische General Nam Il unterzeichnen in Panmunjom den Waffenstillstand, Juli 1953."});

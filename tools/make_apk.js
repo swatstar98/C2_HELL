@@ -1,6 +1,7 @@
 // Genera un APK de DEPURACIÓN instalable (firmado con la clave debug automática de Android) en dist/C2HELL-debug.apk.
 //   node tools/make_apk.js           → APK con todo desbloqueado (tienda desactivada): ideal para probar en el móvil
-//   node tools/make_apk.js --release → AAB de Play Store (requiere keystore; ver README_DELIVERY.md) con la tienda activada
+//   node tools/make_apk.js --release → AAB de Play Store (requiere keystore; ver README_DELIVERY.md). Juego GRATIS entero: tienda desactivada.
+//   node tools/make_apk.js --release --store → igual pero con la tienda activada (solo cuando haya algo de pago; ver README_DELIVERY.md)
 // Requisitos: Node 22+, JDK 21 y Android SDK (Android Studio los trae). Funciona en Windows, macOS y Linux.
 const fs = require('fs'), path = require('path'), cp = require('child_process');
 const root = path.join(__dirname, '..'), win = process.platform === 'win32', release = process.argv.includes('--release');
@@ -31,7 +32,7 @@ console.log('Node ' + process.version + ' · JDK ' + jm[1] + ' · SDK ' + sdkDir
 if (!fs.existsSync(path.join(root, 'node_modules'))) run('npm', ['ci'], { env: Object.assign({}, process.env, { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }) });
 if (!fs.existsSync(path.join(root, 'android'))) run('npm', ['run', 'native:add:android']);
 fs.writeFileSync(path.join(root, 'android/local.properties'), 'sdk.dir=' + sdkDir.replace(/\\/g, '\\\\').replace(/:/g, '\\:') + '\n');
-run('npm', ['run', release ? 'sync:store' : 'sync']);
+run('npm', ['run', release && process.argv.includes('--store') ? 'sync:store' : 'sync']);   // sin --store: todo gratis y desbloqueado
 
 // 3) compilar
 const gw = path.join(root, 'android', win ? 'gradlew.bat' : 'gradlew'); if (!win) try { fs.chmodSync(gw, 0o755); } catch (e) { /* ya ejecutable */ }

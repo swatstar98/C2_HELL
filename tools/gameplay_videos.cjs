@@ -37,7 +37,7 @@ async function record(browser,base,c){
  const ctx=await browser.newContext({viewport:{width:720,height:1280},deviceScaleFactor:1,hasTouch:true,recordVideo:{dir:path.join(out,'raw'),size:{width:720,height:1280}}});
  const p=await ctx.newPage(); const errors=[];p.on('pageerror',e=>errors.push(e.message));
  await p.goto(base+'index.html?lang=en&unlock&nointro'); await p.waitForFunction(()=>window.__C2);
- await p.evaluate(({n,hist})=>{const A=window.__C2;A.SET.tutDone=true;A.SET.voice=false;A.SET.ap=false;A.SET.music=true;A.newGame(n,hist?{mode:'hist',camp:'korea',m:n}:undefined);A.SND.init();},c);
+ await p.evaluate(({n,hist})=>{const A=window.__C2;A.SET.tutDone=true;A.SET.ap=false;A.SET.music=true;A.newGame(n,hist?{mode:'hist',camp:'korea',m:n}:undefined);A.SND.init();},c);
  await p.waitForFunction(()=>window.__C2.SND.smp&&(window.__C2.SND.smp.ready||window.__C2.SND.smp.failed));
  const capture=await p.evaluate(async(c)=>{
   const A=window.__C2, G=A.G; const wait=ms=>new Promise(r=>setTimeout(r,ms));

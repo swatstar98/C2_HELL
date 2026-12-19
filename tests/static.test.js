@@ -94,7 +94,7 @@ test('fichas de tienda: título ≤30, descripción corta ≤80, larga ≤4000',
 // ---- datos históricos ----
 test('campaña Korea: 24 misiones y todo el texto traducido a los 5 idiomas', () => {
   const warns = [], sb = { I18N: { add() {} }, console: { warn: (...a) => warns.push(a.join(' ')), log() {} } }; sb.window = sb; vm.createContext(sb);
-  const order = ['lang/hist.js', 'hist/korea_core.js', 'hist/korea_m1.js', 'hist/korea_m2.js', 'hist/korea_m3.js', 'hist/korea_m4.js', 'hist/korea_units.js', 'hist/korea_fr.js', 'hist/korea_de.js', 'hist/korea_pt.js'];
+  const order = ['lang/hist.js', 'hist/korea_core.js', 'hist/korea_m1.js', 'hist/korea_m2.js', 'hist/korea_m3.js', 'hist/korea_m4.js', 'hist/korea_photos.js', 'hist/korea_units.js', 'hist/korea_fr.js', 'hist/korea_de.js', 'hist/korea_pt.js'];
   for (const f of order) vm.runInContext(rd(f), sb, { filename: f });
   assert.deepEqual(warns, [], 'rutas de traducción que no existen');
   const K = sb.C2_HIST && sb.C2_HIST.korea; assert.ok(K, 'C2_HIST.korea');
@@ -209,4 +209,25 @@ test('vendor/qrcode.js is lazy, licensed, precached and built', () => {
   assert.ok(/copyDir\(path\.join\(root, 'vendor'\)/.test(rd('tools/build_www.js')), 'copied by build_www');
   const q = rd('vendor/qrcode.js'); assert.ok(/Copyright \(c\) 2009 Kazuhiko Arase/.test(q) && /MIT license/.test(q), 'licence header kept');
   assert.ok(!/"qrcode-generator"/.test(JSON.stringify(require('../package.json').dependencies || {})), 'not a runtime dependency');
+});
+test('audio: el ambiente es un bucle pequeño, precacheado, acreditado y sin originales dentro de audio/', () => {
+  const f = path.join(root, 'audio/cic-loop.mp3');
+  assert.ok(fs.existsSync(f), 'falta audio/cic-loop.mp3');
+  assert.ok(rd('sw.js').includes("'audio/cic-loop.mp3'"), 'no está en el precaché');
+  assert.match(rd('audio/LICENSE-samples.txt'), /cic-loop\.mp3/);
+  const size = d => fs.readdirSync(d, { withFileTypes: true }).reduce((s, e) => s + (e.isDirectory() ? size(path.join(d, e.name)) : fs.statSync(path.join(d, e.name)).size), 0);
+  assert.ok(size(path.join(root, "audio")) < 12e6, "audio/ se empaqueta entero: no puede pasar de 12 MB");
+});
+test('audio: sin voces sintéticas (ni síntesis, ni ajuste, ni textos)', () => {
+  for (const f of ['game.js', 'intro.js', ...['es', 'en', 'fr', 'de', 'pt'].map(l => 'lang/' + l + '.js')]) assert.doesNotMatch(rd(f), /speechSynthesis|VO\.say|set\.voice|"vo\./, f);
+});
+test('audio: cada tema de campaña existe, está en el precaché y acreditado', () => {
+  const T = vm.runInNewContext('(' + /THEMES: (\{[^}]*\})/.exec(rd('game.js'))[1] + ')'), H = Object.keys(T);
+  assert.deepEqual(H.sort(), ['iberia_england', 'iberia_spain', 'korea', 'main']);
+  const used = new Set(Object.values(T).flat()); assert.deepEqual(fs.readdirSync(path.join(root, 'audio/themes')).sort(), [...used].map(n => n + '.mp3').sort(), 'sin temas huérfanos');
+  for (const n of used) {
+    assert.ok(fs.existsSync(path.join(root, 'audio/themes/' + n + '.mp3')), n);
+    assert.ok(rd('sw.js').includes("'audio/themes/" + n + ".mp3'"), 'precaché: ' + n);
+    assert.ok(rd('audio/LICENSE-samples.txt').includes('themes/' + n + '.mp3'), 'licencia: ' + n);
+  }
 });

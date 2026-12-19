@@ -12,7 +12,7 @@
     { id: 'dfc', name: T('Cruz de Vuelo Distinguida', 'Distinguished Flying Cross'), desc: T('Para heroísmo o logros extraordinarios en vuelo. Consigue 3 estrellas en 8 misiones.', 'For heroism or extraordinary achievement in flight. Earn 3 stars in 8 missions.'), st: [['#c4262e', 2], ['#f4f4f4', 1], ['#1c3d8f', 2], ['#f4f4f4', 1], ['#c4262e', 2]], c: { t: 'stars3', n: 8 } },
     { id: 'puc', name: T('Mención Presidencial de Unidad', 'Presidential Unit Citation'), desc: T('Para unidades con heroísmo extraordinario en combate. Completa las 24 misiones.', 'For units with extraordinary heroism in combat. Complete all 24 missions.'), st: [['#f1c232', 1], ['#1c3d8f', 5], ['#f1c232', 1]], c: { t: 'all' } }
   ];
-  K.free = 4;   // las 4 primeras misiones (capítulo I) son gratis; el resto requiere la compra de la campaña
+  // Campaña gratuita entera (sin K.free). Para vender una campaña: C.free = nº de misiones gratis (< total) y crear c2hell_camp_<id> en las tiendas.
   // Mejoras propias de la campaña (puntos de campaña ganados con estrellas). id = clave del motor.
   K.upg = [
     { id: 'budget', cost: 20, max: 4, name: T('Puente aéreo logístico', 'Logistic airlift'), desc: T('+10 % de créditos iniciales por rango. Los C-54 y C-119 mantienen el flujo de material.', '+10% starting credits per rank. C-54s and C-119s keep supplies flowing.') },

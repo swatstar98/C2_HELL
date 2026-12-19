@@ -16,7 +16,7 @@ Eres el controlador de defensa aérea. Coloca radares, baterías antiaéreas y m
 CAMPAÑA HISTÓRICA: GUERRA DE COREA (1950–1953)
 24 misiones de unos 5 minutos que recrean episodios reales: la evacuación de Hungnam, la aparición del MiG-15, el «Mig Alley»… Cada misión tiene un objetivo distinto (evacuar, destruir objetivos, derribar aviones, mantener un activo), briefing de época, aviones y unidades históricas, y un archivo con «lo que ocurrió realmente». Sube de rango a tus pilotos con indicativo propio, gana condecoraciones y comparte el parte de misión.
 
-Las 4 primeras misiones de la campaña son gratuitas. La campaña completa y las mejoras propias son una compra única; sin suscripciones.
+El juego es gratuito entero: todas las campañas, teatros y modos, sin compras dentro de la app y sin anuncios.
 Disponible en español, inglés, francés, alemán y portugués.
 
 Juego de simulación ligera: las campañas son representativas y educativas, no un parte de guerra.

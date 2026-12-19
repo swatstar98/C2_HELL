@@ -8,6 +8,7 @@ server/data/
 .env
 dist/
 music_out/
+audio_src/
 social/**/*.png
 assets/logo/*.png
 .wrangler/

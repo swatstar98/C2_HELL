@@ -16,7 +16,7 @@ Du bist der Luftverteidigungs-Controller. Platziere Radare, Flak und Raketen, st
 HISTORISCHE KAMPAGNE: KOREAKRIEG (1950–1953)
 24 Missionen von etwa 5 Minuten, die reale Episoden nachstellen: die Evakuierung von Hungnam, das Auftauchen der MiG-15, die „MiG Alley“ … Jede Mission hat ein eigenes Ziel (evakuieren, Ziele zerstören, Flugzeuge abschießen, ein Objekt halten), ein zeitgenössisches Briefing, historische Flugzeuge und Einheiten sowie ein Archiv zu „was wirklich geschah“. Deine Piloten bekommen Rufzeichen und Abschussmarken, du verdienst Auszeichnungen und kannst einen Einsatzbericht teilen.
 
-Die ersten 4 Missionen der Kampagne sind kostenlos. Die komplette Kampagne samt eigenen Upgrades ist ein einmaliger Kauf; keine Abos.
+Das gesamte Spiel ist kostenlos: alle Kampagnen, Schauplätze und Modi, ohne In-App-Käufe und ohne Werbung.
 Verfügbar auf Deutsch, Englisch, Spanisch, Französisch und Portugiesisch.
 
 Leichte Simulation: Die Kampagnen sind repräsentativ und lehrreich, kein Einsatzprotokoll.
