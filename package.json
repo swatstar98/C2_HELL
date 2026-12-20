@@ -30,7 +30,8 @@
     "aab": "node tools/make_apk.js --release",
     "world": "node tools/make_world_map.js",
     "play:check": "node tools/play_upload.js check",
-    "play:upload": "node tools/play_upload.js upload"
+    "play:upload": "node tools/play_upload.js upload",
+    "play:promote": "node tools/play_upload.js promote"
   },
   "dependencies": {
     "@capacitor/android": "^8.5.3",

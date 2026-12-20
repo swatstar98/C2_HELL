@@ -133,5 +133,6 @@ Play te pide firmar el AAB con una **clave de subida** (*upload key*). Usa **Pla
 
 - `npm run play:check` → comprueba el acceso y lista las pistas; no cambia nada.
 - `npm run aab` y después `npm run play:upload` → sube `dist/C2HELL-release.aab` a **internal**. Opciones: `-- --track alpha|beta|production`, `--status draft`, `--notes-es "…" --notes-en "…"`.
+- `npm run play:promote` → pasa la versión de **internal** a **alpha** sin volver a subirla (mismo AAB y notas). Opciones: `-- --from internal --to beta|production`, `--status draft`.
 
 Preparado una vez: Google Cloud CLI (`winget install Google.CloudSDK`), `gcloud auth login` con la cuenta del desarrollador, proyecto `project-2ea40273-b38a-43ff-965` con las API `androidpublisher` e `iamcredentials`, permiso `roles/iam.serviceAccountTokenCreator` de esa cuenta sobre la cuenta de servicio, y la cuenta de servicio invitada en Play Console (Usuarios y permisos) con permisos de publicación en C2 HELL. Si Google pide volver a iniciar sesión: `gcloud auth login`.

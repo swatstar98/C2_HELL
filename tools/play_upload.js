@@ -1,6 +1,7 @@
 // Sube el AAB a Google Play (API de publicación) sin claves: gcloud suplanta a la cuenta de servicio con un token de 1 h.
 //   node tools/play_upload.js check                   → comprueba el acceso y lista las pistas (no cambia nada)
 //   node tools/play_upload.js upload                  → sube dist/C2HELL-release.aab a la pista internal
+//   node tools/play_upload.js promote --from internal --to alpha → pasa la versión de una pista a otra sin volver a subirla
 //   node tools/play_upload.js upload --track alpha --status draft --notes-es "…" --notes-en "…"
 // Requisitos (una vez): Google Cloud CLI con `gcloud auth login`, permiso roles/iam.serviceAccountTokenCreator sobre la
 // cuenta de servicio, y esa cuenta invitada en Play Console con permisos de publicación. Ver README_DELIVERY.md.
@@ -60,6 +61,20 @@ async function upload() {
   } catch (e) { await call('DELETE', API + '/edits/' + ed.id).catch(() => { /* idem */ }); throw e; }
 }
 
+async function promote() {   // copia la versión de una pista a otra (mismo AAB, mismas notas): no se vuelve a subir nada
+  const from = arg('from', 'internal'), to = arg('to', 'alpha');
+  const ed = await call('POST', API + '/edits');
+  try {
+    const src = await call('GET', API + '/edits/' + ed.id + '/tracks/' + from), r = (src.releases || []).find(x => x.status === 'completed') || (src.releases || [])[0];
+    if (!r || !(r.versionCodes || []).length) throw new Error('La pista ' + from + ' no tiene ninguna versión que promover.');
+    const rel = { name: r.name, versionCodes: r.versionCodes, status: arg('status', 'completed'), ...(r.releaseNotes ? { releaseNotes: r.releaseNotes } : {}) };
+    console.log(r.name + ' (' + r.versionCodes.join(',') + ') · ' + from + ' → ' + to);
+    await call('PUT', API + '/edits/' + ed.id + '/tracks/' + to, { track: to, releases: [rel] });
+    await call('POST', API + '/edits/' + ed.id + ':commit');
+    console.log('✔ ' + r.name + ' en la pista ' + to + ' (' + rel.status + ')');
+  } catch (e) { await call('DELETE', API + '/edits/' + ed.id).catch(() => { /* idem */ }); throw e; }
+}
+
 const cmd = process.argv[2];
-(cmd === 'check' ? check() : cmd === 'upload' ? upload() : Promise.reject(new Error('Uso: node tools/play_upload.js check | upload [--track internal] [--status completed|draft] [--notes-es …] [--notes-en …]')))
+(cmd === 'check' ? check() : cmd === 'upload' ? upload() : cmd === 'promote' ? promote() : Promise.reject(new Error('Uso: node tools/play_upload.js check | upload [--track internal] [--status completed|draft] [--notes-es …] [--notes-en …] | promote [--from internal] [--to alpha] [--status completed|draft]')))
   .catch(e => die(hint(e)));
