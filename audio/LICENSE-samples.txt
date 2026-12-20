@@ -5,8 +5,6 @@ Instrumentos: trompa, trompeta, sección de violines, violas y chelos, contrabaj
 audio/cic-loop.mp3 — ambiente de sala (bucle de 2 min). Usado con permiso; derechos confirmados por el titular del proyecto.
 
 Temas de campaña (recortados, nivelados y pasados a mono 32 kHz). Fuente y licencia según Wikimedia Commons:
-audio/themes/egmont.mp3 — Beethoven, Egmont, obertura op. 84 — Musopen · CC0 · https://commons.wikimedia.org/wiki/File:Beethoven_EgmontOvertureOp.84_LudwigVanBeethoven-EgmontOvertureOp.84.ogg
-audio/themes/mountain.mp3 — Grieg, En la gruta del rey de la montaña — Musopen Symphony Orchestra · dominio público · https://commons.wikimedia.org/wiki/File:Musopen_-_In_the_Hall_Of_The_Mountain_King.ogg
 audio/themes/arirang.mp3 — Arirang — United States Army Strings (2007) · dominio público · https://commons.wikimedia.org/wiki/File:Arirang_(USAS).ogg
 audio/themes/leyenda.mp3 — Albéniz, Leyenda (Asturias) — Musopen · dominio público · https://commons.wikimedia.org/wiki/File:Isaac_Albeniz_-_suite_espanola_op._47_-_leyenda.ogg
 audio/themes/mars.mp3 — Holst, Marte (Los planetas, op. 32), comienzo — Skidmore College Orchestra / Musopen · CC0 · https://commons.wikimedia.org/wiki/File:Holst,_The_Planets,_Op._32_-_I._Mars,_the_Bringer_of_War.ogg
@@ -14,3 +12,14 @@ audio/themes/leyenda_slow.mp3 — Albéniz, Leyenda (Asturias), sección central
 audio/themes/tragic.mp3 — Brahms, Obertura trágica op. 81 — Musopen · CC0 · https://commons.wikimedia.org/wiki/File:Brahms,_Tragic_Overture.ogg
 audio/themes/coriolan.mp3 — Beethoven, Coriolano, obertura op. 62 — Czech National Symphony Orchestra / Musopen · CC0 · https://commons.wikimedia.org/wiki/File:Ouvertüre_"Coriolan"_(c-moll,_op._62).ogg
 audio/themes/purcell.mp3 — Purcell, Funeral March for Queen Mary — Bablung Music · CC BY 3.0 https://creativecommons.org/licenses/by/3.0/ (recortado, nivelado y pasado a mono) · https://commons.wikimedia.org/wiki/File:Funeral_March_for_Queen_Mary_-_H._Purcell.opus
+
+Banda sonora original (modo principal, menú, editor y fin de partida): generada con Suno por el titular del proyecto,
+que conserva sus derechos según su plan de Suno. Maestros en audio_src/tracks/; recortados a bucle (costura fundida 2 s,
+1 s de margen a cada lado), nivelados a -16 LUFS y pasados a mono 32 kHz.
+audio/themes/main_planning.mp3 — «Command Center Watch» (planificación)
+audio/themes/main_operation.mp3 — operación
+audio/themes/main_critical.mp3 — «Last Stand» (crítico)
+audio/themes/title_theme.mp3 — menú principal
+audio/themes/editor_ambient.mp3 — editor de niveles
+audio/themes/victory.mp3 — ráfaga de victoria
+audio/themes/defeat.mp3 — ráfaga de derrota

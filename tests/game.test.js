@@ -813,6 +813,25 @@ test('without deflate-raw, share and import say the browser is unsupported', asy
 });
 
 // ---- tienda ----
+test('alerta ARM: si el misil cae con el panel abierto, el panel se cierra y la partida sigue', async () => {
+  const pg = await page('lang=en&unlock&nointro');
+  const r = await pg.evaluate(() => {
+    const A = __C2; A.SET.tutDone = true; A.newGame(21); const G = A.G; G.demo = false;
+    let seed = 3; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+    for (let i = 0; i < 300 && G.credits > 40; i++) { const D = A.SAM[['radar', 'mrad', 'shorad', 'gun'][i % 4]]; if (D) A.placeUnit(D, 40 + rnd() * 920, 40 + rnd() * 900); }
+    A.startOps(1); let i = 0;
+    while (!G.armResponse && !G.over && i++ < 20000) A.step(1 / 20);
+    if (!G.armResponse) return { opened: false, steps: i };
+    const t = G.armResponse.threat, shown = !!document.querySelector('#overlay:not(.hidden) .arm-minigame');
+    t.alive = false; A.step(1 / 20);
+    const stale = G.armResponse && G.armResponse.threat === t, panel = !!document.querySelector('#overlay:not(.hidden) .arm-minigame');
+    return { opened: true, shown, stale: !!stale, panelOk: !panel || !!G.armResponse };
+  });
+  assert.ok(r.opened, 'no se abrió ninguna alerta ARM: ' + JSON.stringify(r));
+  assert.deepEqual(r, { opened: true, shown: true, stale: false, panelOk: true }, 'el panel debe cerrarse (o pasar a la siguiente alerta) al caer el misil');
+  noErrs(pg); await pg.context().close();
+});
+
 test('tienda: apagada (todo abierto), simulada (bloqueos y compras) y real con facturación falsa', async () => {
   let pg = await page('lang=en&nointro');
   assert.equal(await pg.evaluate(() => __C2.Store.mode()), 'off');
@@ -1061,22 +1080,38 @@ const theme = (pg, n) => pg.waitForFunction(n => __C2.SND.trk.cur === n, n, { ti
 const goHist = (pg, camp) => pg.evaluate(c => { __C2.newGame(1, c ? { mode: 'hist', camp: c, m: 1 } : undefined); document.querySelector('#overlay').classList.add('hidden'); __C2.SND.init(); }, camp);
 test('audio: cada campaña tiene su tema de planificación', async () => {
   const pg = await page('lang=en&unlock&nointro');
-  for (const [c, n] of [[null, 'egmont'], ['korea', 'arirang'], ['iberia_spain', 'leyenda_slow'], ['iberia_england', 'purcell']]) { await goHist(pg, c); await theme(pg, n); }
+  for (const [c, n] of [[null, 'main_planning'], ['korea', 'arirang'], ['iberia_spain', 'leyenda_slow'], ['iberia_england', 'purcell']]) { await goHist(pg, c); await theme(pg, n); }
   noErrs(pg); await pg.context().close();
 });
 test('audio: en operación suena el tema de combate y al pausar tarda en volver', async () => {
-  const pg = await page('lang=en&unlock&nointro'); await goHist(pg, null); await theme(pg, 'egmont');
-  await pg.evaluate(() => { __C2.startOps(1); document.querySelector('#overlay').classList.add('hidden'); }); await theme(pg, 'mountain');
+  const pg = await page('lang=en&unlock&nointro'); await goHist(pg, null); await theme(pg, 'main_planning');
+  await pg.evaluate(() => { __C2.startOps(1); document.querySelector('#overlay').classList.add('hidden'); }); await theme(pg, 'main_operation');
   await pg.evaluate(() => __C2.setSpeed(0)); await pg.waitForTimeout(3000);
-  assert.equal(await pg.evaluate(() => __C2.SND.trk.cur), 'mountain'); await theme(pg, 'egmont');
+  assert.equal(await pg.evaluate(() => __C2.SND.trk.cur), 'main_operation'); await theme(pg, 'main_planning');
   noErrs(pg); await pg.context().close();
 });
 test('audio: ♪ y el ajuste Música callan el tema', async () => {
-  const pg = await page('lang=en&unlock&nointro'); await goHist(pg, null); await theme(pg, 'egmont');
+  const pg = await page('lang=en&unlock&nointro'); await goHist(pg, null); await theme(pg, 'main_planning');
   for (const s of ['#btn-snd', '#btn-snd']) { await pg.evaluate(s => document.querySelector(s).click(), s); }
-  await theme(pg, 'egmont'); await pg.evaluate(() => document.querySelector('#btn-snd').click()); await theme(pg, null);
-  await pg.evaluate(() => { document.querySelector('#btn-snd').click(); }); await theme(pg, 'egmont');
+  await theme(pg, 'main_planning'); await pg.evaluate(() => document.querySelector('#btn-snd').click()); await theme(pg, null);
+  await pg.evaluate(() => { document.querySelector('#btn-snd').click(); }); await theme(pg, 'main_planning');
   await pg.evaluate(() => { __C2.SET.music = false; __C2.applyA11y(); }); await theme(pg, null);
+  noErrs(pg); await pg.context().close();
+});
+test('audio: menú principal y editor tienen su tema; los bucles usan su margen', async () => {
+  const pg = await page('lang=en&unlock&nointro');
+  await pg.evaluate(() => { __C2.SND.init(); __C2.showMenu(); }); await theme(pg, 'title_theme');
+  assert.deepEqual(await pg.evaluate(() => { const s = __C2.SND.trk.src; return [s.loopStart, +s.loopEnd.toFixed(2)]; }), [1, 1 + 66.88]);
+  await pg.evaluate(() => __C2.showEditor()); await theme(pg, 'editor_ambient');
+  await goHist(pg, null); await theme(pg, 'main_planning');
+  noErrs(pg); await pg.context().close();
+});
+test('audio: la ráfaga de victoria o derrota calla el tema y luego vuelve', async () => {
+  const pg = await page('lang=en&unlock&nointro'); await goHist(pg, null); await theme(pg, 'main_planning');
+  await pg.waitForFunction(() => __C2.SND.stb && __C2.SND.stb.defeat && __C2.SND.stb.victory, null, { timeout: 15000 });
+  await pg.evaluate(() => { __C2.SND.lose(); __C2.SND.themeSync(); }); await theme(pg, null);
+  assert.ok(await pg.evaluate(() => !!__C2.SND.stSrc));
+  await pg.evaluate(() => { __C2.SND.stingStop(); __C2.SND.themeSync(); }); await theme(pg, 'main_planning');
   noErrs(pg); await pg.context().close();
 });
 test('audio: si los temas no cargan suena la música propia', async () => {
@@ -1087,15 +1122,15 @@ test('audio: si los temas no cargan suena la música propia', async () => {
   noErrs(pg); await pg.context().close();
 });
 test('audio: con un tema sonando la música propia calla', async () => {
-  const pg = await page('lang=en&unlock&nointro'); await goHist(pg, null); await theme(pg, 'egmont');
+  const pg = await page('lang=en&unlock&nointro'); await goHist(pg, null); await theme(pg, 'main_planning');
   const s = await pg.evaluate(() => __C2.SND.mus.step); await pg.waitForTimeout(1500);
   assert.equal(await pg.evaluate(() => __C2.SND.mus.step), s);
   noErrs(pg); await pg.context().close();
 });
-test('audio: en situación crítica suena Marte (principal e inglesa) o el tema de combate (las demás)', async () => {
+test('audio: en situación crítica suena el tema crítico (principal), Marte (inglesa) o el de combate (las demás)', async () => {
   const pg = await page('lang=en&unlock&nointro');
   const crit = () => pg.evaluate(() => { __C2.startOps(1); document.querySelector('#overlay').classList.add('hidden'); for (const a of __C2.G.assets) a.hp = a.maxhp * .4; __C2.G.threats.push({ alive: true, get x() { return 0; } }); const l = __C2.musicLevel(); __C2.SND.themeSync(); const c = __C2.SND.trk.cur; __C2.G.threats.pop(); return [l, c]; });
-  await goHist(pg, null); await theme(pg, 'egmont'); assert.deepEqual(await crit(), [3, 'mars']);
+  await goHist(pg, null); await theme(pg, 'main_planning'); assert.deepEqual(await crit(), [3, 'main_critical']);
   await goHist(pg, 'korea'); await theme(pg, 'arirang'); assert.deepEqual(await crit(), [3, 'tragic']);
   await goHist(pg, 'iberia_spain'); await theme(pg, 'leyenda_slow'); assert.deepEqual(await crit(), [3, 'leyenda']);
   await goHist(pg, 'iberia_england'); await theme(pg, 'purcell'); assert.deepEqual(await crit(), [3, 'mars']);

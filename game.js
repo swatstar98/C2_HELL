@@ -290,6 +290,7 @@ function buzz(ms) {   // en la app nativa se usa el plugin Haptics de Capacitor 
 
 function newGame(n, cfg) {
   if (view.zoom !== 1) resetZoom();
+  SND.stingStop();   // la ráfaga de la partida anterior no se arrastra a la nueva
   cfg = cfg || null;
   if (cfg && (cfg.mode === 'tut' || cfg.mode === 'user')) { /* el tutorial y los niveles de jugador son gratis y siempre accesibles */ } else if (cfg && cfg.mode === 'hist') { if (histPaid(HIST[cfg.camp], cfg.m)) return showStore(() => showCamp(cfg.camp)); } else if (cfg ? !Store.modes() : !Store.theater(theaterOf(n))) return showStore(showMenu);
   const lv = cfg ? buildModeLevel(cfg) : makeLevel(n); n = lv.n; coachHide();
@@ -455,13 +456,25 @@ const SND = {
     if (!this.ambGain) { this.ambienceStart(); return; }
     const v = this.ambWanted() ? .2 : 0; if (v !== this.ambV) { this.ambV = v; const p = this.ambGain.gain, t = this.ac.currentTime; p.cancelScheduledValues(t); p.setTargetAtTime(v, t, v ? .5 : .08); }
   },
-  /* temas grabados por campaña: [planificación, operación, crítico (opcional)]; si no cargan suena la música propia (musicSched) */
-  THEMES: { main: ['egmont', 'mountain', 'mars'], korea: ['arirang', 'tragic'], iberia_spain: ['leyenda_slow', 'leyenda'], iberia_england: ['purcell', 'coriolan', 'mars'] },
-  trk: { set: null, buf: null, fail: false, retry: 0, cur: null, src: null, g: null, t0: 0, pos: {}, idx: 0, low: 0 },
+  /* temas grabados por campaña: [planificación, operación, crítico (opcional)]; si no cargan suena la música propia (musicSched).
+     title: menú principal (y la demo de fondo); editor: editor y lista de niveles de jugador */
+  THEMES: { main: ['main_planning', 'main_operation', 'main_critical'], korea: ['arirang', 'tragic'], iberia_spain: ['leyenda_slow', 'leyenda'], iberia_england: ['purcell', 'coriolan', 'mars'], title: ['title_theme'], editor: ['editor_ambient'] },
+  /* bucles con margen: [1 s de entrada][cuerpo de LOOP[n] s, costura ya fundida][1 s de salida]; suena en bucle [1, 1 + LOOP[n]]
+     (el margen absorbe el relleno del MP3). Los temas sin entrada aquí repiten el archivo entero */
+  LOOP: { main_planning: 76.16, main_operation: 74.58, main_critical: 69.75, title_theme: 66.88, editor_ambient: 81.36 },
+  /* ráfagas de fin de partida: suenan una vez y el tema calla mientras tanto */
+  STINGS: ['victory', 'defeat'],
+  trk: { set: null, buf: null, fail: false, retry: 0, cur: null, src: null, g: null, t0: 0, p0: 0, pos: {}, idx: 0, low: 0, hold: 0 },
+  themeSet() {
+    if ($('#overlay:not(.hidden) .ue-ed, #overlay:not(.hidden) .ue-list')) return 'editor';
+    if (!G || G.demo || $('#overlay:not(.hidden) .mt')) return 'title';
+    return G.hist && this.THEMES[G.hist.camp] ? G.hist.camp : 'main';
+  },
   themeSync() {
     const T = this.trk; if (!this.ac || location.protocol === 'file:') return;
-    if (!this.on || !this.musicOn) { this.themePlay(null); return; }
-    const set = G && G.hist && this.THEMES[G.hist.camp] ? G.hist.camp : 'main', now = performance.now();
+    if (!this.on || !this.musicOn) { this.themePlay(null); this.stingStop(); return; }
+    this.stingLoad();
+    const set = this.themeSet(), now = performance.now();
     if (T.set !== set || (T.fail && now > T.retry)) {
       this.themePlay(null); T.set = set; T.buf = null; T.fail = false; T.pos = {}; T.idx = 0; T.low = 0;
       Promise.all(this.THEMES[set].map(n => fetch('audio/themes/' + n + '.mp3').then(r => { if (!r.ok) throw new Error(n); return r.arrayBuffer(); })
@@ -470,17 +483,38 @@ const SND = {
         .catch(() => { if (T.set === set) { T.fail = true; T.retry = performance.now() + 30000; } });
     }
     if (!T.buf) return;
+    if (now < T.hold) { this.themePlay(null); return; }   // suena una ráfaga de fin de partida
     const l = musicLevel(), w = Math.min(l >= 3 ? 2 : l > 0 ? 1 : 0, this.THEMES[set].length - 1);
     if (w >= T.idx) { T.idx = w; T.low = 0; } else if (!T.low) T.low = now; else if (now - T.low > 8000) { T.idx = w; T.low = 0; }   // una pausa breve no cambia de tema
     this.themePlay(this.THEMES[set][T.idx]);
   },
   themePlay(n) {   // fundido cruzado; cada tema retoma donde se quedó
     const T = this.trk, ac = this.ac; if (T.cur === n) return; const t = ac.currentTime;
-    if (T.src) { T.pos[T.cur] = (t - T.t0) % T.src.buffer.duration; T.g.gain.cancelScheduledValues(t); T.g.gain.setTargetAtTime(0, t, n ? .6 : .08); T.src.stop(t + 4); T.src = null; }
+    if (T.src) {
+      const L = this.LOOP[T.cur], off = T.p0 + (t - T.t0);
+      T.pos[T.cur] = L ? (off < 1 + L ? off : 1 + (off - 1) % L) : off % T.src.buffer.duration;
+      T.g.gain.cancelScheduledValues(t); T.g.gain.setTargetAtTime(0, t, n ? .6 : .08); T.src.stop(t + 4); T.src = null;
+    }
     T.cur = n; if (!n) return;
-    const s = T.src = ac.createBufferSource(), g = T.g = ac.createGain(), p = T.pos[n] || 0; s.buffer = T.buf[n]; s.loop = true;
-    g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(.35, t, .6); s.connect(g); g.connect(ac.destination); s.start(t, p); T.t0 = t - p;
+    const L = this.LOOP[n], s = T.src = ac.createBufferSource(), g = T.g = ac.createGain(), p = T.pos[n] || (L ? 1 : 0); s.buffer = T.buf[n]; s.loop = true;
+    if (L) { s.loopStart = 1; s.loopEnd = 1 + L; }
+    g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(.35, t, .6); s.connect(g); g.connect(ac.destination); s.start(t, p); T.t0 = t; T.p0 = p;
   },
+  stb: null, stSrc: null,
+  stingLoad() {   // se precargan con el primer tema: al ganar o perder suenan sin espera
+    if (this.stb) return; this.stb = {};
+    this.STINGS.forEach(n => fetch('audio/themes/' + n + '.mp3').then(r => { if (!r.ok) throw new Error(n); return r.arrayBuffer(); })
+      .then(ab => new Promise((ok, ko) => { const p = new OfflineAudioContext(1, 1, 32000).decodeAudioData(ab, ok, ko); if (p && p.catch) p.catch(ko); }))
+      .then(b => { this.stb[n] = b; }).catch(() => { /* sin ráfaga: quedan los tonos sintéticos */ }));
+  },
+  sting(n) {
+    const ac = this.ac, b = this.stb && this.stb[n]; if (!ac || !b || !this.on || !this.musicOn) return;
+    this.stingStop(); const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; g.gain.value = .4;
+    s.connect(g); g.connect(ac.destination); s.start(); this.stSrc = s;
+    s.onended = () => { if (this.stSrc === s) { this.stSrc = null; this.trk.hold = 0; } };
+    this.trk.hold = performance.now() + b.duration * 1000; this.themePlay(null);
+  },
+  stingStop() { if (this.stSrc) { try { this.stSrc.stop(); } catch (e) { /* ya parado */ } this.stSrc = null; } this.trk.hold = 0; },
   musicStart() {
     if (!this.ac || this.mus) return;
     this.mus = { step: 0, next: this.ac.currentTime + .2, lvl: 0, timer: setInterval(() => this.musicSched(), 100) };
@@ -643,7 +677,7 @@ const SND = {
     const m = this.mus; if (m.step % 16 || m.want === undefined || m.want === m.lvl) return;
     if (m.want > m.lvl) m.lvl = m.want; else if (m.low == null) m.low = t; else if (t - m.low >= 3) { m.lvl = m.want; m.low = null; }
   },
-  lose() { [330, 262, 196].forEach((f, i) => setTimeout(() => this.tone(f, .5, 'sawtooth', .05, -20, 'lo' + i), i * 260)); }
+  lose() { [330, 262, 196].forEach((f, i) => setTimeout(() => this.tone(f, .5, 'sawtooth', .05, -20, 'lo' + i), i * 260)); this.sting('defeat'); }
 };
 
 /* ============================ LOG / HUD ============================ */
@@ -1373,7 +1407,8 @@ function beginArmResponse() {
   renderArmResponse();
 }
 function renderArmResponse() {
-  const r = G && G.armResponse; if (!r || !r.threat.alive) return;
+  const r = G && G.armResponse; if (!r) return;
+  if (!r.threat.alive) { finishArmResponse(); return; }   // el ARM ya cayó (derribado por otra defensa): no dejar el panel colgado
   const timer = '<div class="arm-timer"><span id="arm-time">' + Math.max(0, r.remaining).toFixed(1) + ' s</span><i style="--left:' + clamp(r.remaining / r.initial * 100, 0, 100) + '%"></i></div>';
   let html = '<div class="arm-minigame"><div class="tag">' + tr('armgame.alert') + ' · H-' + String(r.threat.id).padStart(3, '0') + '</div><h2>' + tr('armgame.title', { n: r.threat.target.name }) + '</h2><div class="arm-readout"><span>TACTICAL DATA LINK</span><b>TRACKED</b><span>EMISSION STATUS</span><b class="arm-live">ACTIVE</b></div>' + timer;
   if (r.phase === 'choice') {
@@ -1423,7 +1458,9 @@ function finishArmResponse() {
 }
 function updateArmResponse(dt) {
   if (!G || !G.armResponse) return;
-  const r = G.armResponse; r.remaining -= dt;
+  const r = G.armResponse;
+  if (!r.threat.alive) { if (G.over) G.armResponse = null; else finishArmResponse(); return; }   // derribado mientras el panel estaba abierto
+  r.remaining -= dt;
   if (r.phase === 'identify') {
     const now = performance.now();
     if (now >= r.nextSignalNoise) {
@@ -3646,7 +3683,7 @@ function showHistBrief(id, m) {
   for (const k in C.era.air) { const D = C.era.air[k]; if (D.unlock === m) nw.push(D.name); }
   const o = showOverlay('<h2>' + tr('h.mission', { n: m }) + ' · ' + ht(ms.name).toUpperCase() + '</h2><div class="hdate">' + hdate(ms.date) + ' · ' + ht(ms.place) + '</div>' + histMPhoto(C, ms) +
     (first ? '<div class="hbox chapb"><b>' + ht(ch.n) + '</b> <small>' + ht(ch.d) + '</small><br>' + (m === 1 ? ht(C.intro) + '<br>' : '') + ht(ch.t) + '</div>' : '') +
-    '<div class="hbox"><b>' + tr('h.sit') + '</b><br>' + ht(ms.ctx) + '</div><div class="hbox obj"><b>' + tr('h.obj') + '</b><br>' + ht(ms.obj) + (ms.goal && ms.goal.t !== 'survive' ? '<br><b class="amber">★ ' + tr('goal.b.' + ms.goal.t, { n: ms.goal.n, m: ms.goal.min, a: ms.goal.a != null ? ht(ms.as[ms.goal.a][0]) : '' }) + '</b>' : '') + '</div><canvas id="hmini" width="520" height="300"></canvas>' +
+    '<div class="hbox"><b>' + tr('h.sit') + '</b><br>' + ht(ms.ctx) + '</div><div class="hbox obj"><b>' + tr('h.obj') + '</b><br>' + ht(ms.obj) + (ms.goal && ms.goal.t !== 'survive' ? '<br><b class="amber">★ ' + tr('goal.b.' + ms.goal.t, { n: ms.goal.n, m: ms.goal.min, a: ms.goal.a != null ? ht(tr('pl.' + ms.as[ms.goal.a][0], null, ms.as[ms.goal.a][0])) : '' }) + '</b>' : '') + '</div><canvas id="hmini" width="520" height="300"></canvas>' +
     '<div class="kv"><span>' + tr('br.dur') + '</span><span>~5:00</span><span>' + tr('br.waves') + '</span><span>' + lv.waves.length + '</span><span>' + tr('br.sites') + '</span><span>' + lv.nSites + '</span><span>' + tr('br.credits') + '</span><span>' + lv.credits + '</span><span>' + tr('br.weather') + '</span><span>' + tr(lv.weather === 'clear' ? 'wx.clear' : 'wx.' + lv.weather) + '</span></div>' +
     '<div class="sub">' + tr('h.enemy') + '</div><div class="kv">' + enemy + '</div>' + (nw.length ? '<div class="unls"><div class="unl"><span class="nb">' + tr('h.newunit') + '</span><b>' + nw.join(' · ') + '</b></div></div>' : '') +
     diffSeg + '<p class="sub">' + (C.fictional ? tr('iberia.fictionNotice') : tr('h.disc')) + '</p><button class="big go" data-a="go">' + tr('h.start') + '</button><button class="big" data-a="back">' + tr('h.back') + '</button>');
@@ -4167,7 +4204,7 @@ function startVictory(data, cb) {   // vuelta de honor: zoom al activo mejor def
   for (const a of G.assets) if (a.hp > 0 && (!best || a.hp > best.hp || (a.hp === best.hp && a.type === 'capital'))) best = a;
   G.hl = best; G.victory = { t: 0, shown: false, cb: cb || (() => showEnd(data)) };
   banner(tr('end.win') + '<small>' + tr('vic.sub', { n: G.lv.name }) + '</small>');
-  SND.fanfare(); buzz(60); FXS.pulse = 1;
+  SND.fanfare(); SND.sting('victory'); buzz(60); FXS.pulse = 1;
 }
 function victoryTick(dt) {
   const V = G.victory; V.t += dt;

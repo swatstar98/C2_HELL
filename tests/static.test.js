@@ -223,8 +223,10 @@ test('audio: sin voces sintéticas (ni síntesis, ni ajuste, ni textos)', () => 
 });
 test('audio: cada tema de campaña existe, está en el precaché y acreditado', () => {
   const T = vm.runInNewContext('(' + /THEMES: (\{[^}]*\})/.exec(rd('game.js'))[1] + ')'), H = Object.keys(T);
-  assert.deepEqual(H.sort(), ['iberia_england', 'iberia_spain', 'korea', 'main']);
-  const used = new Set(Object.values(T).flat()); assert.deepEqual(fs.readdirSync(path.join(root, 'audio/themes')).sort(), [...used].map(n => n + '.mp3').sort(), 'sin temas huérfanos');
+  assert.deepEqual(H.sort(), ['editor', 'iberia_england', 'iberia_spain', 'korea', 'main', 'title']);
+  const S = vm.runInNewContext('(' + /STINGS: (\[[^\]]*\])/.exec(rd('game.js'))[1] + ')'), Lp = vm.runInNewContext('(' + /LOOP: (\{[^}]*\})/.exec(rd('game.js'))[1] + ')');
+  const used = new Set([...Object.values(T).flat(), ...S]);
+  for (const n in Lp) assert.ok(used.has(n), 'LOOP sin tema: ' + n); assert.deepEqual(fs.readdirSync(path.join(root, 'audio/themes')).sort(), [...used].map(n => n + '.mp3').sort(), 'sin temas huérfanos');
   for (const n of used) {
     assert.ok(fs.existsSync(path.join(root, 'audio/themes/' + n + '.mp3')), n);
     assert.ok(rd('sw.js').includes("'audio/themes/" + n + ".mp3'"), 'precaché: ' + n);

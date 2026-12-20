@@ -124,3 +124,10 @@ I18N.add('en', { 'cr.photos': 'PERIOD PHOTOGRAPHS', 'cr.photosT': 'US Air Force,
 I18N.add('fr', { 'cr.photos': "PHOTOGRAPHIES D'ÉPOQUE", 'cr.photosT': "US Air Force, US Navy, US Marine Corps et US Army (National Archives) et Australian War Memorial, via Wikimedia Commons. Domaine public." });
 I18N.add('de', { 'cr.photos': 'ZEITGENÖSSISCHE FOTOS', 'cr.photosT': 'US Air Force, Navy, Marine Corps und Army (National Archives) sowie Australian War Memorial, über Wikimedia Commons. Gemeinfrei.' });
 I18N.add('pt', { 'cr.photos': 'FOTOGRAFIAS DE ÉPOCA', 'cr.photosT': 'Força Aérea, Marinha, Corpo de Fuzileiros e Exército dos EUA (National Archives) e Australian War Memorial, via Wikimedia Commons. Domínio público.' });
+
+// Nombres de activos de Corea escritos en español en los datos de misión (pl.<NOMBRE> los traduce en el HUD y el briefing).
+I18N.add('es', { 'pl.ESCOLTA': 'ESCOLTA', 'pl.TRANSPORTES': 'TRANSPORTES', 'pl.DEPÓSITO COMBUSTIBLE': 'DEPÓSITO COMBUSTIBLE', 'pl.SEÚL': 'SEÚL', 'pl.SEÚL K-16': 'SEÚL K-16' });
+I18N.add('en', { 'pl.ESCOLTA': 'ESCORT', 'pl.TRANSPORTES': 'TRANSPORTS', 'pl.DEPÓSITO COMBUSTIBLE': 'FUEL DEPOT', 'pl.SEÚL': 'SEOUL', 'pl.SEÚL K-16': 'SEOUL K-16' });
+I18N.add('fr', { 'pl.ESCOLTA': 'ESCORTE', 'pl.TRANSPORTES': 'TRANSPORTS', 'pl.DEPÓSITO COMBUSTIBLE': 'DÉPÔT DE CARBURANT', 'pl.SEÚL': 'SÉOUL', 'pl.SEÚL K-16': 'SÉOUL K-16' });
+I18N.add('de', { 'pl.ESCOLTA': 'ESKORTE', 'pl.TRANSPORTES': 'TRANSPORTER', 'pl.DEPÓSITO COMBUSTIBLE': 'TREIBSTOFFDEPOT', 'pl.SEÚL': 'SEOUL', 'pl.SEÚL K-16': 'SEOUL K-16' });
+I18N.add('pt', { 'pl.ESCOLTA': 'ESCOLTA', 'pl.TRANSPORTES': 'TRANSPORTES', 'pl.DEPÓSITO COMBUSTIBLE': 'DEPÓSITO DE COMBUSTÍVEL', 'pl.SEÚL': 'SEUL', 'pl.SEÚL K-16': 'SEUL K-16' });
