@@ -10,6 +10,7 @@ dist/
 music_out/
 audio_src/
 social/**/*.png
+social/**/*.mp4
 assets/logo/*.png
 .wrangler/
 keystore.properties
