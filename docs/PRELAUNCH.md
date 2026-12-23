@@ -23,15 +23,15 @@ This list is ordered by what most affects that goal. ✅ = done in this pass.
    back button, edge-to-edge on notch/tablet/foldable, performance on level 12 and endless mode at 4×.
 2. **Run one real playtest round** (`PLAYTEST.md`): 5–8 people, missions 1–3, no help. The bot wins every mission,
    which says nothing about whether humans understand the objective or have fun.
-3. **Re-shoot the store screenshots and feature graphic** — they show the old UI (`tools/store_shots.js`, `store/shots/`).
-4. Fix the failing check that comes from the uncommitted arm-minigame work, not from this pass:
+3. ✅ **Store screenshots and feature graphic re-shot** (23 Dec, 5 languages): `node tools/store_shots.js`, then `node tools/store_graphic.js <lang>`. Upload them in Play Console.
+4. ✅ (Fixed in 1.0.20.) Fix the failing check that comes from the uncommitted arm-minigame work, not from this pass:
    `armgame.*` texts missing in fr/de/pt (27 keys). Run `npm test` and keep it green before each AAB.
 5. Playwright's Chromium isn't installed on this PC, so browser tests can't run here without
    `npx playwright install chromium` (or `C2_CHROMIUM` pointing at Edge, as done in this pass).
 
 ## 2. Polish that matters for retention (do before or right after launch)
 
-- **First 60 seconds.** A new player opens the app → menu → "Campaigns" → 3 more choices. Send first-time players
+- ✅ **First 60 seconds** (done 23 Dec: START button straight into the basic lesson). A new player opens the app → menu → "Campaigns" → 3 more choices. Send first-time players
   straight into a short guided mission, and only show the full menu afterwards.
 - **One clear "next step" on every screen.** The new UI uses a single filled button for the main action; keep that rule
   when adding screens.

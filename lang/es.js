@@ -403,6 +403,8 @@ I18N.add('es', {
   "a.placeOk": "Posición válida",
   "a.placeBad": "Aquí no se puede desplegar",
   "m.camp.sub": "Organiza la defensa en teatros actuales",
+  "m.first": "EMPEZAR",
+  "m.first.sub": "Aprende a defender tu país en una misión guiada",
   "m.campaigns": "⚑ CAMPAÑAS",
   "m.campaigns.sub": "Teatros actuales, operaciones históricas y la Crisis del Estrecho",
   "m.hist.sub": "Dirige operaciones de conflictos reales",

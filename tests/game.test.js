@@ -950,7 +950,7 @@ test('low vision settings render, apply, and survive reload', async () => {
   const pg = await page('lang=en&nointro');
   const defaults = await pg.evaluate(() => ({ contrast: __C2.SET.contrast, density: __C2.SET.infoDensity, choices: __C2.SET.choiceMode, target: __C2.SET.targetAssist, resupply: __C2.SET.autoResupply }));
   assert.equal(defaults.contrast, 'off', 'contrast uses an explicit level');
-  assert.equal(defaults.density, 'full'); assert.equal(defaults.choices, 'all');
+  assert.equal(defaults.density, 'focused'); assert.equal(defaults.choices, 'all');
   assert.equal(defaults.target, 'standard'); assert.equal(defaults.resupply, 'off');
   await pg.evaluate(() => __C2.showSettings()); await pg.click('[data-a=access]');
   for (const label of ['Contrast level', 'Information shown', 'Choices shown', 'Target help', 'Automatic resupply', 'Apply low vision preset']) {

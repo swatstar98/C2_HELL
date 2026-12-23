@@ -738,7 +738,7 @@ function endTut() { if (G) G.tut = null; SET.tutDone = true; saveSet(); if ($('#
 // se pausa mientras se espera una acción que requiere calma. Se puede omitir en cualquier momento.
 const crect = el => { const r = el && el.getBoundingClientRect(); return r && r.width ? { x: r.left, y: r.top, w: r.width, h: r.height } : null; };
 const mapPt = (x, y, r) => { const b = cv.getBoundingClientRect(), sx = b.left + x * view.s + view.ox, sy = b.top + y * view.s + view.oy; return { x: sx - r, y: sy - r, w: r * 2, h: r * 2 }; };
-const firstTracked = () => G.threats.find(t => t.alive && t.tracked);
+const firstTracked = () => G.threats.find(t => t.alive && t.tracked && !hitChip(t.x * view.s + view.ox, t.y * view.s + view.oy));   // si una ficha de avión lo tapa, tocarlo elegiría el avión
 const chipOf = type => (G.chips || []).find(c => c.a.type === type && c.a.state === 'hangar');
 const chipRect = c => { if (!c) return null; const b = cv.getBoundingClientRect(); return { x: b.left + c.x, y: b.top + c.y, w: c.w, h: c.h }; };
 function tutPicketPoint() {
@@ -760,6 +760,37 @@ function tutSilentEmitter() {
   return G.tutSilentEmitter;
 }
 function tutSilentEmitterCard() { const e = tutSilentEmitter(), ref = e && emRefs.find(q => q.e === e); return crect(ref && ref.el); }
+/* Lo que señala la lección cambia según lo que el jugador ya ha hecho: tarjeta o ficha → botón → punto del mapa. */
+const tutArmed = id => UI.mode !== 'idle' && !!UI.spec && UI.spec.id === id;
+const tutFinger = r => { if (r && UI.touch) r.y += GHOST_UP; return r; };   // con el dedo la unidad cae GHOST_UP px por encima: se señala dónde tocar, no dónde cae
+function tutSpot(id) {   // punto válido y cómodo junto a la capital, con ella dentro del alcance
+  const cap = G.assets.find(a => a.type === 'capital') || G.assets[0], D = SAM[id]; if (!cap) return null;
+  const key = [id, view.s, view.ox, view.oy, G.units.length, !!UI.touch].join(); if (G.tutSpot && G.tutSpot.key === key) return G.tutSpot.p;
+  const up = UI.touch ? GHOST_UP / view.s : 0; let p = null;
+  for (const land of [true, false]) for (let r = 30; r <= D.range * .85 && !p; r += 5) for (let k = 0; k < 16 && !p; k++) {
+    const x = cap.x + Math.cos(k * Math.PI / 8) * r, y = cap.y + Math.sin(k * Math.PI / 8) * r, sx = x * view.s + view.ox, sy = (y + up) * view.s + view.oy;
+    if (sx > 60 && sx < view.w - 60 && sy > 50 && sy < view.h - 30 && validPlace(x, y, D) && (!land || onLand(x, y + up))) p = { x, y };   // a 60 px del borde: fuera de los botones del mapa
+  }
+  G.tutSpot = { key, p }; return p;
+}
+function tutZoom() {   // en pantallas pequeñas el hueco válido junto a la capital mide unos pocos píxeles: se amplía el mapa para poder acertar con el dedo
+  const cap = G.assets.find(a => a.type === 'capital'); if (!cap || view.s >= .5) return;
+  zoomAt(view.zoom * .55 / view.s, cap.x * view.s + view.ox, cap.y * view.s + view.oy);
+  panBy(view.w / 2 - (cap.x * view.s + view.ox), view.h / 2 - (cap.y * view.s + view.oy));
+}
+function tutPlace(id) {
+  if (tutArmed(id)) { const p = tutSpot(id); if (p) return tutFinger(mapPt(p.x, p.y, 22)); }
+  return crect(cardRefs[id] && cardRefs[id].el);
+}
+function panelBtn(q) {   // botón del panel, desplazándolo a la vista si ha quedado fuera
+  const p = $('#panel:not(.hidden)'), b = p && $('[data-a=' + q + ']', p); if (!b) return null;
+  const r = b.getBoundingClientRect(), z = p.getBoundingClientRect(); if (r.bottom > z.bottom + 1 || r.top < z.top - 1) b.scrollIntoView({ block: 'nearest' }); return crect(b);
+}
+function tutPlane(type, point) {   // ficha del avión → PLANIFICAR/ORDENAR SALIDA en su panel → destino
+  if (tutArmed(type)) return point();
+  if (G.sel && G.sel.kind === 'air' && G.sel.ref.type === type) { const b = panelBtn('sortie'); if (b) return b; }
+  return chipRect(chipOf(type));
+}
 const TUTORIALS = [
   { id: 'basic', title: 'tt.lesson.basic.title', desc: 'tt.lesson.basic.desc' },
   { id: 'air', title: 'tt.lesson.air.title', desc: 'tt.lesson.air.desc' },
@@ -774,8 +805,7 @@ const ntU = id => G.units.find(u => u.sea && u.def.id === id), ntFoe = n => G.se
 const ntXY = p => ({ x: p[0], y: WH / 2 + p[1] }), ntSpot = p => { const q = ntXY(p); return mapPt(q.x, q.y, 22); }, ntShip = u => u ? mapPt(u.x, u.y, 24) : null;
 const NTP = { p1: [420, -170], p2: [430, -60], scr: [440, -200], amb: [700, -165] };
 function ntBtn(u, q) {   // botón del panel del buque; si el panel está cerrado, señala el buque para volver a abrirlo
-  if (!ntSel(u)) return ntShip(u); const p = $('#panel'), b = $('[data-a=' + q + ']', p); if (!b) return ntShip(u);
-  const r = b.getBoundingClientRect(), z = p.getBoundingClientRect(); if (r.bottom > z.bottom + 1 || r.top < z.top - 1) b.scrollIntoView({ block: 'nearest' }); return crect(b);
+  return ntSel(u) && panelBtn(q) || ntShip(u);
 }
 const ntGoes = (u, p) => { const q = ntXY(p), e = u && u.order === 'path' && u.path[u.path.length - 1]; return !!e && dst(e[0], e[1], q.x, q.y) < 60; };
 const ntNear = (u, p, d) => { const q = ntXY(p); return dst(u.x, u.y, q.x, q.y) < d; };
@@ -809,21 +839,21 @@ const TUTORIAL_STEPS = {
   ],
   basic: [
     { id: 'intro', info: true },
-    { id: 'sam', act: true, tab: 'def', target: () => crect(cardRefs.shorad && cardRefs.shorad.el), done: () => G.units.some(u => u.def.id === 'shorad') },
-    { id: 'gun', act: true, tab: 'def', target: () => { const a = G.assets.find(q => q.type === 'capital'); return a ? mapPt(a.x, a.y, 25) : crect(cardRefs.gun && cardRefs.gun.el); }, done: () => { const a = G.assets.find(q => q.type === 'capital'); return !!a && G.units.some(u => u.def.id === 'gun' && dst(u.x, u.y, a.x, a.y) <= u.def.range); } },
-    { id: 'start', act: true, target: () => crect($('#btn-start')), done: () => G.phase === 'ops' },
+    { id: 'sam', act: true, tab: 'def', enter: tutZoom, target: () => tutPlace('shorad'), done: () => G.units.some(u => u.def.id === 'shorad') },
+    { id: 'gun', act: true, tab: 'def', target: () => tutPlace('gun'), done: () => { const a = G.assets.find(q => q.type === 'capital'); return !!a && G.units.some(u => u.def.id === 'gun' && dst(u.x, u.y, a.x, a.y) <= u.def.range); } },
+    { id: 'start', act: true, enter: () => { resetZoom(); hidePanel(); }, target: () => crect($('#btn-start')), done: () => G.phase === 'ops' },
     { id: 'wait', wait: true, done: () => !!firstTracked() || G.over },
     { id: 'symbols', info: true, pause: true, target: () => { const t = firstTracked(); return t ? mapPt(t.x, t.y, 26) : null; } },
     { id: 'sel', act: true, pause: true, target: () => { const t = firstTracked(); return t ? mapPt(t.x, t.y, 26) : null; }, done: () => G.sel && G.sel.kind === 'threat' }
   ],
   air: [
     { id: 'fleet', info: true, tab: 'air', target: () => crect($('#cards')) },
-    { id: 'plan', act: true, tab: 'air', target: () => { const p = tutPicketPoint(); return p ? mapPt(p.x, p.y, 25) : chipRect(chipOf('e2')); }, done: () => { const p = tutPicketPoint(); return !!p && G.plannedAir.some(q => q.type === 'e2' && q.kind === 'aew' && dst(q.x, q.y, p.x, p.y) <= 100); } },
-    { id: 'start', act: true, target: () => crect($('#btn-start')), done: () => G.phase === 'ops' },
+    { id: 'plan', act: true, tab: 'air', enter: tutZoom, target: () => tutPlane('e2', () => { const p = tutPicketPoint(); return p && tutFinger(mapPt(p.x, p.y, 25)); }), done: () => { const p = tutPicketPoint(); return !!p && G.plannedAir.some(q => q.type === 'e2' && q.kind === 'aew' && dst(q.x, q.y, p.x, p.y) <= 100); } },
+    { id: 'start', act: true, enter: () => { resetZoom(); hidePanel(); }, target: () => crect($('#btn-start')), done: () => G.phase === 'ops' },
     { id: 'wait', wait: true, done: () => !!firstTracked() || G.over },
     { id: 'symbols', info: true, pause: true, target: () => { const t = firstTracked(); return t ? mapPt(t.x, t.y, 26) : null; } },
     { id: 'sel', act: true, pause: true, target: () => { const t = firstTracked(); return t ? mapPt(t.x, t.y, 26) : null; }, done: () => G.sel && G.sel.kind === 'threat' },
-    { id: 'int', act: true, pause: true, target: () => chipRect(chipOf('f16')), done: () => G.air.some(a => a.type === 'f16' && a.mission && a.mission.kind === 'int') }
+    { id: 'int', act: true, pause: true, enter: () => hidePanel(), target: () => tutPlane('f16', () => { const t = firstTracked(); return t && mapPt(t.x, t.y, 26); }), done: () => G.air.some(a => a.type === 'f16' && a.mission && a.mission.kind === 'int') }
   ],
   spectrum: [
     { id: 'rad', act: true, target: () => crect($('.tab[data-tab=rad]')), done: () => UI.tab === 'rad' },
@@ -832,7 +862,7 @@ const TUTORIAL_STEPS = {
     { id: 'wait', wait: true, done: () => !!firstTracked() || G.over },
     { id: 'symbols', info: true, pause: true, target: () => { const t = firstTracked(); return t ? mapPt(t.x, t.y, 26) : null; } },
     { id: 'sel', act: true, pause: true, target: () => { const t = firstTracked(); return t ? mapPt(t.x, t.y, 26) : null; }, done: () => G.sel && G.sel.kind === 'threat' },
-    { id: 'int', act: true, pause: true, target: () => chipRect(chipOf('f16')), done: () => G.air.some(a => a.type === 'f16' && a.mission && a.mission.kind === 'int') }
+    { id: 'int', act: true, pause: true, enter: () => hidePanel(), target: () => tutPlane('f16', () => { const t = firstTracked(); return t && mapPt(t.x, t.y, 26); }), done: () => G.air.some(a => a.type === 'f16' && a.mission && a.mission.kind === 'int') }
   ]
 };
 function ntHush() { const f = ntFoe('T-2'); if (f) f.cdG = 99; return true; }   // el buque blanco no dispara
@@ -874,7 +904,7 @@ function coachLayout() {
   card.style.bottom = 'auto';
 }
 function coachNext() {
-  if (!G || !G.coach) return; G.coach.i++;
+  if (!G || !G.coach) return; G.coach.i++; if (UI.mode !== 'idle') cancelMode();   // cada paso empieza sin nada seleccionado: el siguiente toque no coloca otra unidad
   if (G.coachSpd && G.phase === 'ops' && !G.over && G.speed === 0) { setSpeed(G.coachSpd); } G.coachSpd = 0;
   if (G.coach.i >= activeTutorialSteps().length) { G.coach.completed = true; const sea = !!G.sea; coachEnd(false); if (sea) endLevel(true); return; }
   coachShow();
@@ -907,9 +937,10 @@ function tutorialUnlocked(lesson) {
   return i <= 0 || !!SET.tutorialProgress[TUTORIALS[i - 1].id];
 }
 function showTutorials(back) {
+  const next = TUTORIALS.find(q => !SET.tutorialProgress[q.id] && tutorialUnlocked(q.id));   // un solo botón principal: la lección que toca
   const h = '<h2>' + tr('tt.hub.title') + '</h2><p>' + tr('tt.hub.intro') + '</p>' + TUTORIALS.map(q => {
     const done = !!SET.tutorialProgress[q.id], open = tutorialUnlocked(q.id), status = done ? tr('tt.lesson.done') : open ? tr('tt.lesson.available') : tr('tt.lesson.locked');
-    return '<button class="big lesson-card' + (open ? ' go' : ' locked') + '" data-lesson="' + q.id + '"' + (open ? '' : ' disabled') + '><b>' + tr(q.title) + '</b><small>' + tr(q.desc) + '</small><em>' + status + '</em></button>';
+    return '<button class="big lesson-card' + (q === next ? ' go' : open ? '' : ' locked') + '" data-lesson="' + q.id + '"' + (open ? '' : ' disabled') + '><b>' + tr(q.title) + '</b><small>' + tr(q.desc) + '</small><em>' + status + '</em></button>';
   }).join('') + '<button class="big" data-a="campaign">' + tr('tt.lesson.campaign') + '</button><button class="big" data-a="back">' + tr('back') + '</button>';
   const o = showOverlay(h);
   $$('[data-lesson]', o).forEach(b => b.onclick = () => startTutorial(b.dataset.lesson));
@@ -991,7 +1022,7 @@ function log(msg, cls) {
   if (eventLogOpen) { appendLogEntry(entry); const box = $('#log'); while (box.children.length > 12) box.removeChild(box.firstChild); box.scrollTop = box.scrollHeight; }
 }
 function setHint(html, key) {
-  const h = $('#hint');
+  const h = $('#hint'); if (G && G.coach) html = null;   // la lección ya explica el paso: dos avisos a la vez se tapan
   if (!html) { h.classList.add('hidden'); return; }
   h.innerHTML = '<div>' + html + '</div><button class="x" aria-label="' + tr('a.close') + '">' + (key === 'tut' ? tr('skip') : '✕') + '</button>';
   h.classList.remove('hidden');
@@ -2119,10 +2150,11 @@ function panelAction(a, type) {
 
 /* ============================ PUNTERO EN EL MAPA ============================ */
 function toWorld(cx, cy) { const r = cv.getBoundingClientRect(); return [(cx - r.left - view.ox) / view.s, (cy - r.top - view.oy) / view.s, cx - r.left, cy - r.top, r]; }
+const GHOST_UP = 46;   // px que sube la unidad respecto al dedo para que no la tape
 function setGhost(cx, cy, ptype, dragging) {
   const [wx, wy, sx, sy, r] = toWorld(cx, cy);
   if (cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) { UI.ghost = null; return; }
-  const off = ptype === 'mouse' ? 0 : 46;
+  const off = ptype === 'mouse' ? 0 : GHOST_UP;
   const g = { x: wx, y: wy - off / view.s, valid: true, raw: [sx, sy], target: null };
   if (UI.mode === 'place') g.valid = validPlace(g.x, g.y, SAM[UI.spec.id]);
   else if (UI.mode === 'mission') {
@@ -2135,7 +2167,7 @@ function commitGhost() {
   const g = UI.ghost; if (!g || !G || G.over) return false;
   if (UI.mode === 'place') {
     const ok = placeUnit(SAM[UI.spec.id], g.x, g.y);
-    if (!ok && !g.valid) log(SAM[UI.spec.id].naval ? tr('log.badPosSea') : tr('log.badPos'), 'warn');
+    if (!ok && !g.valid) toast(SAM[UI.spec.id].naval ? tr('log.badPosSea') : tr('log.badPos'), 'warn', 2200);
     return ok;
   }
   if (UI.mode === 'mission') {
@@ -2170,6 +2202,7 @@ function movePinch() {
   view.ox = mx - pinch.wx * view.s; view.oy = my - pinch.wy * view.s; clampPan(); view.dirty = true; zoomUI();   // pellizco + arrastre con dos dedos
 }
 function initPointer() {
+  document.addEventListener('pointerdown', e => { UI.touch = e.pointerType === 'touch'; }, { capture: true, passive: true });
   cv.addEventListener('contextmenu', e => e.preventDefault());
   const lift = e => { PT.delete(e.pointerId); if (pinch && PT.size < 2) pinch = null; if (UI.pan && UI.pan.id === e.pointerId) UI.pan = null; };
   cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
@@ -4220,16 +4253,18 @@ function showMenu() {
     const name = label.replace(/^[^\p{L}\p{N}]+\s/u, '');   // los textos traen un icono suelto que el menú no usa
     return '<button class="mt ' + (cls || '') + '" data-a="' + a + '"><span class="mt-copy"><span class="lb">' + name + '</span>' + (desc ? '<small class="mt-sub">' + desc + '</small>' : '') + '</span><span class="mt-arrow" aria-hidden="true">›</span></button>';
   };
-  const hasRes = G && !G.over && !G.demo, hasStore = Store.on() && !Store.full();
+  const first = !SET.tutDone && !starsTotal(progress()), hasRes = G && !G.over && !G.demo, hasStore = Store.on() && !Store.full();
   const o = showOverlay('<div class="mhead"><div><h1 class="title">C2<em>HELL</em></h1><p>' + tr('m.tag') + '</p></div></div>' +
     '<nav class="mnav"><div class="menu-primary">' + (hasRes ? tile('resume', tr('m.resume'), 'res') : '') +
-    tile('campaigns', tr('m.campaigns'), 'hero go', tr('m.campaigns.sub')) +
+    (first ? tile('first', tr('m.first'), 'hero go', tr('m.first.sub')) : '') +   // primera vez: directo a la lección básica
+    tile('campaigns', tr('m.campaigns'), first ? '' : 'hero go', tr('m.campaigns.sub')) +
     '</div>' +
     '<div class="menu-utility">' + tile('modes', tr('m.modes'), 'utility', tr('m.modes.sub')) + tile('ach', tr('m.ach', { a: Object.keys(progress().ach).length, b: ACH.length }), 'utility', tr('m.ach.sub')) + tile('editor', tr('m.editor'), 'utility', tr('m.editor.sub')) + '</div>' +
     '<div class="mbar">' + tile('help', tr('m.help'), 'sm') + tile('set', tr('m.set'), 'sm') + (hasStore ? tile('store', '🔓 ' + tr('st.title'), 'sm store') : '') + '</div></nav>');
   o.firstChild.classList.add('menu'); menuRadar(o);
   if ($('[data-a=store]', o)) $('[data-a=store]', o).onclick = () => showStore(showMenu);
   $('[data-a=campaigns]', o).onclick = showCampaigns; $('[data-a=modes]', o).onclick = showModes; $('[data-a=editor]', o).onclick = () => showUserLevels(); $('[data-a=ach]', o).onclick = () => showAch(showMenu); $('[data-a=help]', o).onclick = () => showHelp(showMenu); $('[data-a=set]', o).onclick = () => showSettings(showMenu);
+  if (first) $('[data-a=first]', o).onclick = () => startTutorial('basic');
   const r = $('[data-a=resume]', o); if (r) r.onclick = () => o.classList.add('hidden');
 }
 function showCampaigns() {

@@ -403,6 +403,8 @@ I18N.add('fr', {
   "a.placeOk": "Position valide",
   "a.placeBad": "Déploiement impossible ici",
   "m.camp.sub": "Déployez la défense sur des théâtres modernes",
+  "m.first": "COMMENCER",
+  "m.first.sub": "Apprenez à défendre votre pays dans une mission guidée",
   "m.campaigns": "⚑ CAMPAGNES",
   "m.campaigns.sub": "Théâtres modernes, opérations historiques et crise du détroit",
   "m.hist.sub": "Commandez des opérations de conflits réels",
