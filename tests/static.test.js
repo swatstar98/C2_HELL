@@ -110,6 +110,16 @@ test('campaña Korea: 24 misiones y todo el texto traducido a los 5 idiomas', ()
   assert.deepEqual(untr.slice(0, 10), [], untr.length + ' textos históricos sin traducir');
 });
 
+test('campaña del Atlántico y lección naval: todo traducido a los 5 idiomas, con las mismas marcas', () => {
+  const warns = [], dict = {}, sb = { I18N: { add: (l, o) => Object.assign(dict[l] = dict[l] || {}, o) }, console: { warn: (...a) => warns.push(a.join(' ')), log() {} } }; sb.window = sb; vm.createContext(sb);
+  for (const f of ['lang/hist.js', 'hist/atlantic.js', 'hist/atlantic_fr.js', 'hist/atlantic_de.js', 'hist/atlantic_pt.js']) vm.runInContext(rd(f), sb, { filename: f });
+  assert.deepEqual(warns, [], 'rutas de traducción que no existen');
+  const bad = [], marks = t => [...t.matchAll(/\{\w+\}|<\/?b>/g)].map(x => x[0]).sort().join(), chk = (o, p) => { for (const l of ['es', 'fr', 'de', 'pt']) if (typeof o[l] !== 'string' || !o[l].trim()) bad.push(p + '→' + l); else if (marks(o[l]) !== marks(o.en)) bad.push(p + '→' + l + ' marcas'); };
+  let n = 0; (function walk(o, p) { if (!o || typeof o !== 'object') return; if (typeof o.es === 'string' && typeof o.en === 'string') { n++; return chk(o, p); } for (const k of Object.keys(o)) walk(o[k], p + '|' + k); })(sb.C2_HIST.atlantic, ''); assert.ok(n > 200);
+  for (const k of Object.keys(dict.en).filter(k => /^(nv|nt|goal)\.|^m\.naval/.test(k))) chk({ en: dict.en[k], es: dict.es[k], fr: dict.fr[k], de: dict.de[k], pt: dict.pt[k] }, k);
+  assert.deepEqual(bad, []);
+});
+
 // ---- versión ----
 test('version.json válido y coherente con la herramienta', () => {
   const v = JSON.parse(rd('version.json')); for (const k of ['major', 'minor', 'patch', 'build']) assert.ok(Number.isInteger(v[k]) && v[k] >= 0, k);
