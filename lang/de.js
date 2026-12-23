@@ -403,6 +403,8 @@ I18N.add('de', {
   "a.placeOk": "Gültige Position",
   "a.placeBad": "Hier nicht möglich",
   "m.camp.sub": "Verteidige moderne Einsatzgebiete",
+  "m.first": "STARTEN",
+  "m.first.sub": "Lerne in einer geführten Mission, dein Land zu verteidigen",
   "m.campaigns": "⚑ KAMPAGNEN",
   "m.campaigns.sub": "Moderne Einsatzgebiete, historische Operationen und die Krise an der Straße von Gibraltar",
   "m.hist.sub": "Führe Einsätze aus realen Konflikten",

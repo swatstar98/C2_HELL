@@ -2,6 +2,19 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El número de versión (`1.0.N`) lo sube solo el empaquetado (`npm run aab`); ver `tools/version.js`.
 
+## [Sin publicar] · 23-dic-2026 · Primera partida
+### Añadido
+- Menú de la primera vez: un botón **EMPEZAR** lleva directo a la lección básica (antes, cuatro toques). Al terminarla u omitirla vuelve el menú normal.
+- `tests/firstplay.test.js`: completa las tres lecciones aéreas tocando solo lo que se señala, con dedo y ratón.
+- Fichas de tienda: Batalla del Atlántico y editor de niveles. Capturas y gráfico de cabecera nuevos en los 5 idiomas, con partidas jugadas de verdad.
+
+### Corregido
+- Lecciones aéreas: lo señalado sigue el orden real (tarjeta o ficha → botón → punto del mapa) y tiene en cuenta que con el dedo la unidad cae 46 px más arriba.
+- En móviles pequeños (360 px) el hueco válido para el cañón medía unos 4 px: la lección amplía el mapa. El botón «Planificar salida» quedaba fuera de la vista y se señalaba «Iniciar operación».
+- Tras colocar una unidad, el siguiente toque de la lección colocaba otra. Paneles y avisos ya no tapan lo que hay que tocar.
+- Colocar en un sitio no válido avisa en pantalla, no solo en el registro.
+- Lista de lecciones: un solo botón principal. Lint: los `.cjs` usan la configuración de Node.
+
 ## [Sin publicar] · 23-dic-2026
 ### Añadido
 - Campaña naval **Batalla del Atlántico** (1940-1945, 11 misiones, en los 5 idiomas): buques y submarinos gobernables por puntos y posturas (sonar activo o escucha, radar, profundidad, fuego libre o alto el fuego), convoyes en marcha, torpederos Swordfish, submarinos, corsarios y escoltas enemigos. Motor en `naval_core.js`, mapa en `maps_naval.js` (`npm run navalmap`), datos en `hist/atlantic.js`, pruebas en `tests/naval.test.js`. Fotos de época en las misiones 1, 4, 5, 6, 7, 8 y 10 (fuentes en `hist/img/SOURCES.md`).

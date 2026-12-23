@@ -403,6 +403,8 @@ I18N.add('en', {
   "a.placeOk": "Valid position",
   "a.placeBad": "Cannot deploy here",
   "m.camp.sub": "Build your defense across modern theaters",
+  "m.first": "START",
+  "m.first.sub": "Learn to defend your country in a guided mission",
   "m.campaigns": "⚑ CAMPAIGNS",
   "m.campaigns.sub": "Modern theaters, historical operations and the Strait Crisis",
   "m.hist.sub": "Command operations from real conflicts",
