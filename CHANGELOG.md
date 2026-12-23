@@ -4,8 +4,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). E
 
 ## [Sin publicar] · 23-dic-2026
 ### Añadido
-- Campaña naval **Batalla del Atlántico** (1940-1945, 11 misiones, es/en; en fr/de/pt los textos nuevos salen en inglés): buques y submarinos gobernables por puntos y posturas (sonar activo o escucha, radar, profundidad, fuego libre o alto el fuego), convoyes en marcha, torpederos Swordfish, submarinos, corsarios y escoltas enemigos. Motor en `naval_core.js`, mapa en `maps_naval.js` (`npm run navalmap`), datos en `hist/atlantic.js`, pruebas en `tests/naval.test.js`. Fotos de época en las misiones 1, 4, 5, 6, 7, 8 y 10 (fuentes en `hist/img/SOURCES.md`).
-- **Lección naval** guiada (es/en): rutas, formación, sonar, cargas de profundidad, cota, silencio y torpedos. Se ofrece al abrir la campaña del Atlántico por primera vez y puede repetirse desde la campaña o el menú de lecciones.
+- Campaña naval **Batalla del Atlántico** (1940-1945, 11 misiones, en los 5 idiomas): buques y submarinos gobernables por puntos y posturas (sonar activo o escucha, radar, profundidad, fuego libre o alto el fuego), convoyes en marcha, torpederos Swordfish, submarinos, corsarios y escoltas enemigos. Motor en `naval_core.js`, mapa en `maps_naval.js` (`npm run navalmap`), datos en `hist/atlantic.js`, pruebas en `tests/naval.test.js`. Fotos de época en las misiones 1, 4, 5, 6, 7, 8 y 10 (fuentes en `hist/img/SOURCES.md`).
+- **Lección naval** guiada (en los 5 idiomas): rutas, formación, sonar, cargas de profundidad, cota, silencio y torpedos. Se ofrece al abrir la campaña del Atlántico por primera vez y puede repetirse desde la campaña o el menú de lecciones.
 - Teclado completo: cursor en el mapa (flechas e Intro), Escape para volver, mapas del editor y minijuego ARM manejables sin ratón. Pruebas en `tests/a11y.test.js`.
 - Integridad también en cifra, no solo como barra. Traducciones fr/de/pt que faltaban (minijuego ARM y Crisis del Estrecho).
 

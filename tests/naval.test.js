@@ -105,8 +105,20 @@ test('atlántico: menús, briefing y final sin claves a la vista en los 5 idioma
   }
 });
 
+test('atlántico: en los 5 idiomas las etiquetas del panel caben y nada tapa el nombre del buque (360x640)', async () => {
+  await Promise.all(['es', 'en', 'fr', 'de', 'pt'].map(async l => {
+    const pg = await open(br, srv.url, 'lang=' + l + '&unlock&nointro', { w: 360, h: 640 });
+    const bad = await pg.evaluate(async () => { const A = __C2, out = [];
+      for (const [m, kind] of [[2, 'asset'], [3, 'unit'], [4, 'unit'], [6, 'unit']]) { A.newGame(1, { mode: 'hist', camp: 'atlantic', m }); document.querySelector('#overlay').classList.add('hidden'); A.startOps(1); A.setSpeed(0); A.select({ kind, ref: kind === 'asset' ? A.G.assets[0] : A.G.units[0] }); await new Promise(r => setTimeout(r, 150));
+        for (const b of document.querySelectorAll('#panel button')) if (b.scrollWidth > b.clientWidth + 1) out.push(m + ' no cabe: ' + b.textContent);
+        const h = document.querySelector('#panel h3').getBoundingClientRect(), e = document.elementFromPoint(h.left + 8, h.top + h.height / 2); if (!e || !e.closest('#panel')) out.push(m + ' nombre tapado por ' + (e && (e.id || e.tagName))); }
+      return out; });
+    assert.deepEqual(bad, [], l); assert.deepEqual(pg.errs, [], l); await pg.context().close();
+  }));
+});
+
 // ---- lección naval ----
-for (const [w, h, l] of [[360, 640, 'en'], [402, 874, 'es']]) test('lección naval: se completa tocando solo lo que señala · ' + w + 'x' + h, async () => {
+for (const [w, h, l] of [[360, 640, 'en'], [402, 874, 'es'], [360, 640, 'fr'], [360, 640, 'de'], [360, 640, 'pt']]) test('lección naval: se completa tocando solo lo que señala · ' + w + 'x' + h + ' · ' + l, async () => {
   const pg = await open(br, srv.url, 'lang=' + l + '&unlock&nointro', { w, h });
   await pg.evaluate(() => { __C2.showCampaigns(); document.querySelector('[data-a=naval]').click(); }); await pg.locator('[data-a=lesson]').click();   // primera visita: la ofrece
   const seen = [], cover = []; let last = '', taps = 0; const t0 = Date.now();

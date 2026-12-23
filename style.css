@@ -152,8 +152,9 @@ html[data-info-density="focused"] #panel:not(.details-open)>.sub:nth-of-type(n+2
 #panel.sea .sub{display:block!important;margin:0}
 #panel.sea .sub.ord{color:var(--acc)}
 #panel.sea .pbtn{min-height:44px;padding:var(--s1);font-size:var(--f2);text-align:center}
+#panel.sea .pbtn[data-a=scatter]{grid-column:1/-1}
 #panel.sea .pbtn .pct{float:none;margin-left:var(--s1);font-size:var(--f2)}
-#panel.sea.up{top:44px;bottom:auto}
+#panel.sea.up{top:44px;bottom:auto;z-index:6}   /* por encima del botón de sucesos, que tapaba el nombre del buque */
 @media (max-height:700px){#panel.sea.up{top:6px}}
 #hint{position:absolute;left:var(--s2);right:var(--s2);bottom:var(--s2);z-index:3;display:flex;gap:var(--s2);align-items:center;padding:10px var(--s3);font-size:var(--f3)}
 #hint .x{flex:0 0 auto;min-width:var(--tap);height:var(--tap);margin-left:auto;background:var(--pan2);border:1px solid var(--bd);border-radius:var(--r)}
