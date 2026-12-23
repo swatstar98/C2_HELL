@@ -2,8 +2,8 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#06090d">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111418">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -18,40 +18,40 @@
 <div id="app">
   <header id="top">
     <div class="r1">
-      <div class="stat"><span class="lbl" data-i18n="hud.level" data-short="◈">NIVEL</span><b id="s-level">1</b></div>
-      <div class="stat"><span class="lbl" data-i18n="hud.wave" data-short="≋">OLEADA</span><b id="s-wave">0/0</b></div>
-      <div class="stat"><span class="lbl" data-i18n="hud.next" data-short="⌛">PRÓX.</span><b id="s-next">—</b></div>
-      <div class="stat"><span class="lbl" data-short="◷">T+</span><b id="s-time">0:00</b></div>
-      <div class="stat"><span class="lbl" data-i18n="hud.credits" data-short="¤">CRÉDITOS</span><b id="s-cred" class="amber">0</b></div>
+      <div class="stat"><span class="lbl" data-i18n="hud.level">NIVEL</span><b id="s-level">1</b></div>
+      <div class="stat"><span class="lbl" data-i18n="hud.wave">OLEADA</span><b id="s-wave">0/0</b></div>
+      <div class="stat"><span class="lbl" data-i18n="hud.next">PRÓX.</span><b id="s-next">—</b></div>
+      <div class="stat"><span class="lbl">T+</span><b id="s-time">0:00</b></div>
+      <div class="stat"><span class="lbl" data-i18n="hud.credits">CRÉDITOS</span><b id="s-cred" class="amber">0</b></div>
     </div>
     <div class="r2">
-      <button id="btn-menu" class="tbtn" data-i18n-aria="a.menu" aria-label="Menú">☰</button>
-      <div class="stat grow"><span class="lbl" data-i18n="hud.integrity" data-short="♥">INTEGRIDAD</span>
-        <div class="bar"><i id="s-integ"></i></div></div>
-      <button id="btn-snd" class="tbtn" data-i18n-aria="a.sound" aria-label="Sonido">♪</button>
+      <button id="btn-menu" class="tbtn" data-i18n-aria="a.menu" aria-label="Menú"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <div class="stat"><div id="integ-h"><span class="lbl" data-i18n="hud.integrity">INTEGRIDAD</span><b id="s-integ-v">100%</b></div>
+        <div class="bar" aria-hidden="true"><i id="s-integ"></i></div></div>
+      <button id="btn-snd" class="tbtn" data-i18n-aria="a.sound" aria-label="Sonido" aria-pressed="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h4l5 4v-13l-5 4z"/><path class="on" d="M16.5 9a4.5 4.5 0 010 6M19 6.5a8 8 0 010 11"/><path class="off" d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button>
     </div>
   </header>
 
   <main id="mapwrap">
-    <canvas id="c"></canvas>
-    <div id="phase" class="prep">PREPARACIÓN</div>
-    <button id="btn-events" class="tbtn map-events" data-i18n-aria="a.events" aria-label="Events" aria-expanded="false">≋</button>
+    <h1 class="vh">C2 HELL</h1>
+    <canvas id="c" tabindex="0" role="application" data-i18n-aria="a.map" aria-label="Mapa" aria-describedby="kbsay"></canvas>
+    <div id="kbcur" class="hidden" aria-hidden="true"></div><div id="kbsay" class="vh" role="status"></div>
+    <div id="status"><div id="phase" class="prep">PREPARACIÓN</div><div id="goal" class="hidden"></div><div id="ord" class="hidden"></div></div>
+    <button id="btn-events" class="tbtn map-events" data-i18n-aria="a.events" aria-label="Events" aria-expanded="false" aria-controls="event-drawer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg></button>
     <section id="event-drawer" class="hidden" aria-hidden="true" data-i18n-aria="a.events" aria-label="Events">
-      <div class="event-drawer-head"><b aria-hidden="true">≋</b><span data-i18n="a.events">Events</span><button id="btn-events-close" class="tbtn" data-i18n-aria="a.close" aria-label="Close">×</button></div>
-      <div id="log" role="log" aria-live="polite" aria-relevant="additions text" aria-atomic="false"></div>
+      <div class="event-drawer-head"><span data-i18n="a.events">Events</span><button id="btn-events-close" class="tbtn" data-i18n-aria="a.close" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div id="log" tabindex="0" role="log" data-i18n-aria="a.events" aria-label="Events" aria-live="polite" aria-relevant="additions text" aria-atomic="false"></div>
     </section>
     <aside id="radar-info" class="radar-info hidden" aria-hidden="true" role="dialog" aria-labelledby="radar-info-name" aria-describedby="radar-info-state">
-      <div class="radar-info-head"><span class="ntds-radar" aria-hidden="true">&#xE014;</span><b id="radar-info-name"></b><button id="radar-info-close" class="tbtn" data-i18n-aria="a.close" aria-label="Close">×</button></div>
+      <div class="radar-info-head"><span class="ntds-radar" aria-hidden="true">&#xE014;</span><b id="radar-info-name"></b><button id="radar-info-close" class="tbtn" data-i18n-aria="a.close" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <div id="radar-info-state"></div><div id="radar-info-range"></div>
     </aside>
-    <div id="panel" class="hidden"></div>
-    <div id="hint" class="hidden"></div>
-    <div id="banner" class="hidden"></div>
+    <div id="panel" class="hidden" role="region" data-i18n-aria="a.panel" aria-label="Panel"></div>
+    <div id="hint" class="hidden" role="status"></div>
+    <div id="banner" class="hidden" role="status"></div>
     <div id="wx" class="hidden"></div>
-    <div id="ord" class="hidden"></div>
-    <div id="goal" class="hidden"></div>
-    <div id="toasts"></div>
-    <div id="zoomctl"><button id="zin" aria-label="Zoom +">+</button><button id="zlvl" aria-label="Zoom">×1.0</button><button id="zout" aria-label="Zoom −">−</button></div>
+    <div id="toasts" role="status"></div>
+    <div id="zoomctl"><button id="zin" aria-label="Zoom +">+</button><button id="zlvl" aria-label="Zoom ×1.0">×1.0</button><button id="zout" aria-label="Zoom −">−</button></div>
   </main>
 
   <div id="cmd">
@@ -66,20 +66,21 @@
 
   <aside id="dock">
     <div id="tabs">
-      <button class="tab on" data-tab="def" data-i18n-aria="tab.def" aria-label="DEFENSA"><span class="tab-glyph" aria-hidden="true">⌖</span><span class="tab-label" data-i18n="tab.def">DEFENSA</span></button>
-      <button class="tab" data-tab="air" data-i18n-aria="tab.air" aria-label="AIRE"><span class="tab-glyph" aria-hidden="true">✈</span><span class="tab-label" data-i18n="tab.air">AIRE</span></button>
-      <button class="tab" data-tab="rad" data-i18n-aria="tab.rad" aria-label="RADARES"><span class="tab-glyph" aria-hidden="true">◉</span><span class="tab-label" data-i18n="tab.rad">RADARES</span><span class="tab-count"></span></button>
-      <button class="tabx" id="btn-restock" data-i18n-title="restock.title" data-i18n-aria="restock.title" title="Reabastecer todas las baterías [F]" aria-label="Reabastecer todas las baterías [F]"><span class="restock-icon" aria-hidden="true">↻</span><span class="restock-label" data-i18n="restock">REABAST.</span><span id="restock-cost"></span></button>
+      <button class="tab on" data-tab="def" data-i18n-aria="tab.def" aria-label="DEFENSA"><span class="tab-label" data-i18n="tab.def">DEFENSA</span></button>
+      <button class="tab" data-tab="air" data-i18n-aria="tab.air" aria-label="AIRE"><span class="tab-label" data-i18n="tab.air">AIRE</span></button>
+      <button class="tab" data-tab="rad" data-i18n-aria="tab.rad" aria-label="RADARES"><span class="tab-label" data-i18n="tab.rad">RADARES</span><span class="tab-count"></span></button>
+      <button class="tabx" id="btn-restock" data-i18n-title="restock.title" data-i18n-aria="restock.title" title="Reabastecer todas las baterías [F]" aria-label="Reabastecer todas las baterías [F]"><span class="restock-label" data-i18n="restock">REABAST.</span><span id="restock-cost"></span></button>
     </div>
     <div id="cards"></div>
   </aside>
 </div>
-<div id="coach" class="hidden"></div>
+<div id="coach" class="hidden" role="region" aria-live="polite" data-i18n-aria="tt.name" aria-label="Tutorial"></div>
 <div id="rpbar" class="hidden"><span data-i18n="rp.on">REPLAY</span><i><b id="rpfill"></b></i><button id="rpskip" data-i18n="rp.skip">SKIP</button></div>
 <div id="overlay" class="hidden"></div>
 <script src="maps.js"></script>
 <script src="maps2.js"></script>
 <script src="maps_hist.js"></script>
+<script src="maps_naval.js"></script>
 <script src="i18n.js"></script>
 <script src="lang/es.js"></script>
 <script src="lang/en.js"></script>
@@ -99,10 +100,12 @@
 <script src="hist/korea_de.js"></script>
 <script src="hist/korea_pt.js"></script>
 <script src="hist/spain_england.js"></script>
+<script src="hist/atlantic.js"></script>
 <script src="config.js"></script>
 <script src="version.js"></script>
 <script src="intro.js"></script>
 <script src="level_core.js"></script>
+<script src="naval_core.js"></script>
 <script src="game.js"></script>
 <script>
 if ("serviceWorker" in navigator && /^https?:/.test(location.protocol) && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });

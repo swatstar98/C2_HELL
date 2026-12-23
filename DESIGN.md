@@ -42,7 +42,7 @@ npx cap add android && npx cap sync && npx cap open android
 ## Controles
 - Tarjeta del dock: tap = armar, luego tap/arrastrar en el mapa (en táctil el fantasma sube 46 px para no taparlo con el dedo). Arrastrar la tarjeta hacia el mapa también funciona.
 - Tap en unidad/contacto/rampa: panel con acciones y % de éxito.
-- Teclado: Espacio = pausa, 1/2/3 = 1×/2×/4×, Esc = cancelar.
+- Teclado: Espacio = pausa, 1/2/3 = 1×/2×/4×, Esc = cancelar o volver atrás, D = cambiar de pestaña. **Tab** recorre la interfaz (no se puede reasignar). En el mapa, las flechas mueven un cursor (con Mayús, más deprisa) e Intro equivale a un toque; en los mapas del editor funciona igual y +/− cambian el zoom.
 
 ## Dónde tocar el balance
 `SAM`, `AIR`, `THREAT`, `SPAWN_WIN`, `makeLevel()` en `game.js`. `window.__C2` expone el estado para tests headless
@@ -75,7 +75,7 @@ La fuente va incrustada en base64 en `style.css` (funciona desde `file://` y en 
 ## Audio, repetición y accesibilidad (Fase C)
 - **Música** procedural (WebAudio, tema en re menor con samples VSCO 2, o sintetizador si no cargan) con 4 niveles de intensidad según la situación (`musicLevel`), que cambian a principio de compás (`musicBar`). **Temas por campaña** (`SND.THEMES`, `audio/themes/`): planificación, operación y (principal e inglesa) crítico, con fundido; si no cargan, suena la música procedural. **Ambiente**: bucle de 2 min `audio/cic-loop.mp3` con bus y ajuste propios (`SET.amb`). Bus separado del SFX; `AudioContext.resume()` en el primer gesto (necesario en iOS) y suspensión al pasar a segundo plano.
 - **Repetición**: instantáneas a 10 Hz de los últimos 14 s (`RP`), reproducibles tras una derrota. **Cámara lenta** (×0,3) tras un impacto grave (`FXS.slow`).
-- **Accesibilidad**: modo daltónico (paleta naranja/celeste/amarillo + CSS vars), tamaño de texto A/A+/A++ (CSS `zoom`), pausa automática al abrir un panel.
+- **Accesibilidad**: modo daltónico (paleta naranja/celeste/amarillo + CSS vars), tamaño de texto A/A+/A++ (token `--ts`), pausa automática al abrir un panel.
 - **Idiomas**: es, en, fr, de, pt (`lang/*.js`; `tools` de generación en el repo de trabajo). Los nombres de país del mapa solo están localizados en es/en.
 
 ## Entrega móvil (Fase D)
@@ -93,6 +93,12 @@ La fuente va incrustada en base64 en `style.css` (funciona desde `file://` y en 
 - **Tutorial = nivel** (`mode:'tut'`, `tutLevel()`): 16 pasos con ventanas emergentes (`TSTEPS`, `coachShow/Next/Tick`) que explican y exigen cada acción (colocar baterías, abrir AIRE/RADARES, encender/apagar radares, iniciar operación, tocar un contacto, enviar un caza). Se pausa en los pasos de acción durante la operación. Oleadas suaves y deterministas; no cuenta para estadísticas ni logros. Es gratis, se puede omitir, y es la primera entrada de la campaña (la primera vez, «Campaña» lo lanza directamente).
 - **Textos más grandes:** fuentes del CSS ×1,2 (mínimo 12 px) y etiquetas del mapa ≥ 11,5 px; log más corto.
 - **Aviones en el mapa:** los aviones en hangar se dibujan como **fichas tocables** junto a su base (`airChips/drawAirChips/hitChip`). En operación: tocar ficha → arma la salida de ese avión → tocar destino (CAP/AEW/ISR, interceptar contacto o atacar emplazamiento). También se puede **arrastrar la ficha** hasta el destino. En preparación, tocar la ficha abre su panel (cambiar de base). La pestaña AIRE sigue valiendo para comprar.
+
+## Guerra naval (Batalla del Atlántico)
+- Con un buque seleccionado, tocar el mar es ir allí y tocar un contacto es atacarlo; sin órdenes, la escolta mantiene su puesto junto al convoy y persigue por su cuenta a los submarinos cercanos.
+- El sonar activo llega más lejos pero pone en guardia al submarino; en superficie solo lo ven serviolas, radar o aviones. Las cargas de profundidad hacen perder el contacto un momento; el Hedgehog no.
+- Símbolos NTDS: figura completa = superficie, mitad inferior = sumergido. Ampliar la flota solo es posible en preparación.
+- Un convoy en formación cerrada encaja también los tiros largos; dispersarlo lo evita, a cambio de no poder escoltarlo.
 
 ## Campañas históricas (PoC: Guerra de Corea)
 
@@ -117,7 +123,16 @@ La fuente va incrustada en base64 en `style.css` (funciona desde `file://` y en 
 - **Tienda**: `tools/store_shots.js` (capturas 1080×1920 ×5 idiomas), `tools/store_graphic.js` (feature graphic 1024×500), `store/listing_<lang>.md`. Playtests: `PLAYTEST.md`.
 - **Limitaciones conocidas**: sin fotos reales, sin trailer por campaña, balance verificado solo con bot, fr/de/pt sin revisión nativa, comportamiento de Web Share en Capacitor sin probar en dispositivo.
 
-- **Fase H (UI móvil)**: barra de mando inferior (#cmd, zona del pulgar) con INICIAR/velocidades, menú y sonido junto a la integridad, objetivos táctiles ≥44 px (--tap), tipografía escalada con --u según ancho, safe areas, esquinas achaflanadas y marcos tipo visor. Solo CSS/DOM del HUD; el canvas y los iconos del mapa no se tocan. Comparativa en store/ui/.
+- **Fase H (UI móvil)**: barra de mando inferior (#cmd, zona del pulgar) con INICIAR/velocidades, menú y sonido junto a la integridad, objetivos táctiles ≥44 px (--tap), safe areas. (Las esquinas achaflanadas y los marcos tipo visor se retiraron en la unificación visual: ver «Sistema visual».) Solo CSS/DOM del HUD; el canvas y los iconos del mapa no se tocan. Comparativa en store/ui/.
+## Sistema visual
+Una sola identidad para menús, HUD, editor y minijuegos. Revisado con las reglas de [Impeccable](https://impeccable.style) (`npx impeccable detect style.css index.html`).
+- **Tokens** (`:root` en `style.css`): superficies `--ground/--pan/--pan2/--pan3/--well`, bordes `--bd/--bd2`, tinta `--ink/--ink2/--ink3`, acción `--acc/--accBg/--onAcc`, estado `--green/--amber/--red/--cyan`, foco `--focus`, tipografía `--ui/--mono/--f1…--f5` × `--ts`, espacio `--s1…--s5`, radio `--r`. Ningún color, radio o tamaño suelto fuera de ellos: la piel de los años 50 y los modos de contraste solo cambian tokens.
+- **Significado del color**: azul = acción o selección; ámbar = recurso, objetivo o aviso; rojo = hostil o daño; verde = operativo. El color nunca va solo: lo acompaña texto o símbolo.
+- **Una acción principal por pantalla** (`.big.go`, azul relleno). El resto, `.big` o `.pbtn`. Ajustes de elección: `.seg`; de sí/no: `role=switch`.
+- **Tipografía**: `--ui` para leer, `--mono` solo para cifras y datos. Mínimo 12 px.
+- **No usar**: brillos, franjas laterales de color, esquinas achaflanadas, rebotes, rayas de fondo ni emojis como iconos de interfaz (iconos en SVG con `.i`).
+- **Accesibilidad**: contraste ≥ 4,5:1, objetivos ≥ 44 px (`--tap`), foco siempre visible, pellizco de zoom permitido. Con una pantalla abierta, `#app` queda `inert`. `showOverlay` pone el foco en el título y, si repinta la misma pantalla, conserva foco y desplazamiento; dentro de un panel se usa `keepFocus`. `labelControls` pone nombre y estado a los controles. Movimiento reducido y contraste alto toman como valor inicial la preferencia del sistema. Pruebas: `tests/a11y.test.js`.
+
 ## Editor de niveles de jugador
 - **`level_core.js`** (`window.C2_LEVEL`, también `require` desde Node): modelo de nivel v1 (`LIMITS` compartidos con la UI), **validación/saneado** (`validateLevel`, descarta campos desconocidos, acota números y textos), **codec** (`C2L1.` + JSON comprimido en base64url; límites `maxCode`/`maxJson`), **teatro** (`worldTheater`, `frameBox`, `sidesInFrame`: arma el teatro del nivel a partir del mundo) y **almacén** (`makeStore`, `localStorage c2hell.levels`; mejor resultado local por nivel).
 - **`maps_world.js`**: mundo completo generado por `tools/make_world_map.js` (`npm run world`), cargado **perezosamente** (`loadWorld()`) al abrir el editor o jugar un nivel de jugador; no está en el arranque (el coste de inicio no cambia). El **esquema de ids de país está congelado** (3 dígitos o `x-slug`): reasignarlos rompería niveles guardados y códigos compartidos.
