@@ -19,7 +19,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). E
 - Cambiar un ajuste ya no devuelve la pantalla arriba ni pierde el foco. Los avisos no tapan el anuncio de oleada. El aviso de girar el móvil salía sin texto.
 
 ### Pendiente
-- Balance validado solo con un bot; falta playtest con personas. Traducción fr/de/pt de la campaña.
+- Balance validado solo con un bot; falta playtest con personas.
 
 ## [Sin publicar] · 3-nov-2026
 ### Añadido
