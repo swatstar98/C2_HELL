@@ -4,7 +4,7 @@ Lite sim de **mando y control antiaéreo** con mecánica de tower defense, para 
 
 - Idiomas: **es, en, fr, de, pt** (es y en son obligatorios en todo lo que se añada).
 - Un único código web (HTML + Canvas 2D + JS puro, **sin framework ni bundler**) que se entrega como PWA, Android e iOS (Capacitor 8).
-- Modos: campaña por teatros, sin fin, reto diario, misiones especiales **campañas históricas** (PoC: Guerra de Corea, 24 misiones) y **editor de niveles** de jugador (gratis, sin conexión; ver abajo).
+- Modos: campaña por teatros, sin fin, reto diario, misiones especiales **campañas históricas** (PoC: Guerra de Corea, 24 misiones), **campaña naval** (Batalla del Atlántico, 11 misiones con buques y submarinos gobernables) y **editor de niveles** de jugador (gratis, sin conexión; ver abajo).
 
 > Documentación complementaria: [`DESIGN.md`](DESIGN.md) (diseño y arquitectura en detalle), [`README_DELIVERY.md`](README_DELIVERY.md) (APK/AAB/iOS/tienda/CI), [`PLAYTEST.md`](PLAYTEST.md) (protocolo de pruebas con jugadores), [`hist/img/README.md`](hist/img/README.md) (fotos de archivo y licencias).
 
@@ -26,6 +26,7 @@ También vale abrir `index.html` con doble clic; el service worker y el portapap
 | `?level=7` | Salta directamente al nivel 7 (sin intro) |
 | `?nointro` / `?intro` | Omite la intro de arranque / la fuerza (por defecto se omite en automatización: `navigator.webdriver`) |
 | `?lang=es\|en\|fr\|de\|pt` | Idioma (solo si no hay uno guardado en `localStorage c2hell.lang`; en pruebas usa un contexto limpio) |
+| Solo teclado | Tab recorre la interfaz; en el mapa, flechas mueven el cursor (Mayús = más rápido) e Intro selecciona o coloca; Esc cancela o vuelve; D cambia de pestaña |
 | Zoom del mapa | Pellizco (2 dedos, también desplaza), rueda del ratón, botones +/− (el del medio ajusta a pantalla), teclas `+` `−` `0`; con zoom, un dedo arrastra el mapa en reposo y el botón derecho/central del ratón desplaza siempre |
 | `?store=sim` | Prueba la tienda con compras simuladas |
 
@@ -88,6 +89,11 @@ Claves en `lang/<idioma>.js`. Cada clave debe existir al menos en es y en; si fa
 
 ### Balance
 `SAM`, `AIR`, `THREAT`, `SPAWN_WIN` y `makeLevel()` en `game.js`. En campañas históricas, el objetivo y la dificultad de cada misión están en `hist/<id>_m*.js` (`goal`, `lim`, oleadas).
+
+### Misiones navales
+Una misión con bloque `sea` usa `naval_core.js` (sin DOM, probado en Node). El formato de `ms.sea` está descrito en la cabecera de `hist/atlantic.js`; las clases propias y enemigas, en `CLASSES` y `FOES` de `naval_core.js`. Objetivos: `convoy`, `subs`, `sink`, `cripple`. El mapa se regenera con `npm run navalmap`.
+
+La lección naval está en `TUTORIAL_STEPS.naval` (`game.js`), su escena en `K.training` (`hist/atlantic.js`) y sus textos `nt.*` en `lang/hist.js`. Si cambias posiciones o botones del panel del buque, pasa `tests/naval.test.js`: juega la lección tocando solo lo que señala.
 
 ### Crear una campaña histórica nueva
 1. `hist/<id>_core.js`: `window.C2_HIST['<id>'] = { name, years, intro, chapters, missions, era, ribbons, upg, free, … }` (copia la estructura de `korea_core.js`).

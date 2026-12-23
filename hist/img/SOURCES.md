@@ -29,3 +29,21 @@ Pie y crédito visibles en el juego: `hist/korea_photos.js`. Si sustituyes una f
 | 22 | korea_m22.jpg | Public domain | U.S. Navy · U.S. Navy National Museum of Naval Aviation photo No. 2011.003.284.032 | circa 1952 | [F3D-2 Skyknight of VMF(N)-513 in Korea c1952.jpg](https://commons.wikimedia.org/wiki/File:F3D-2_Skyknight_of_VMF(N)-513_in_Korea_c1952.jpg) |
 | 23 | korea_m23.jpg | Public domain | Photographer's Name: Miller, USN · U.S. DefenseImagery [1] photo VIRIN: HD-SN-98-07221/80-G-653594 [2]; U.S. National Archives [3] file no. 80-G- | 1953 | [Lt Guy Bordelon USN fighter ace Korea.jpeg](https://commons.wikimedia.org/wiki/File:Lt_Guy_Bordelon_USN_fighter_ace_Korea.jpeg) |
 | 24 | korea_m24.jpg | Public domain | desconocido · U.S. National Archives and Records Administration | 23 July 1953 | [General W. K. Harrison, Jr., signs armistice ending 3-year K](https://commons.wikimedia.org/wiki/File:General_W._K._Harrison,_Jr.,_signs_armistice_ending_3-year_Korean_conflict._Genearl_Harrison,_left_table,_and_North..._-_NARA_-_520995.tif) |
+
+# Fotos de época · Batalla del Atlántico (briefings)
+
+Desde Wikimedia Commons, 800 px de ancho como máximo. Fotografías oficiales británicas (Royal Navy y RAF; Imperial War Museums), marcadas allí como **dominio público**. Pie y crédito visibles en el juego: `hist/atlantic.js`.
+
+| Misión | Archivo | Licencia | Autor / fuente | Fecha | Ficha |
+|---|---|---|---|---|---|
+| 1 | atlantic_m01.jpg | Public domain | Fotógrafo oficial de la Royal Navy · IWM FL 2384 | 1942-06-24 | [HMS Bluebell (K80).jpg](https://commons.wikimedia.org/wiki/File:HMS_Bluebell_(K80).jpg) |
+| 4 | atlantic_m04.jpg | Public domain | Lt H. W. Tomlin, Royal Navy · IWM A 4593 | 1939-1945 | [The Royal Navy during the Second World War A4593.jpg](https://commons.wikimedia.org/wiki/File:The_Royal_Navy_during_the_Second_World_War_A4593.jpg) |
+| 5 | atlantic_m05.jpg | Public domain | Lt S. J. Beadell, Royal Navy · IWM A 4100 | 1941-05 | [HMS Ark Royal Swordfish.jpg](https://commons.wikimedia.org/wiki/File:HMS_Ark_Royal_Swordfish.jpg) |
+| 6 | atlantic_m06.jpg | Public domain | Lt C. H. Parnall, Royal Navy · IWM A 21313 | 1939-1945 | [The Battle of the Atlantic 1939-1945 A21313.jpg](https://commons.wikimedia.org/wiki/File:The_Battle_of_the_Atlantic_1939-1945_A21313.jpg) |
+| 7 | atlantic_m07.jpg | Public domain | RAF, No. 1 PRU (retoque en Commons: Cobatfor) · IWM C 5627 | hacia 1942-03 | [Cruisers Admiral Scheer and Prinz Eugen at Lofjord 1942.jpg](https://commons.wikimedia.org/wiki/File:Cruisers_Admiral_Scheer_and_Prinz_Eugen_at_Lofjord_1942.jpg) |
+| 8 | atlantic_m08.jpg | Public domain | S. W. Roskill, British Newsreel Pictures · IWM A 12017 | 1942-09 | [HMS Avenger.jpg](https://commons.wikimedia.org/wiki/File:HMS_Avenger.jpg) |
+| 10 | atlantic_m10.jpg | Public domain | F. A. Davies, Royal Navy · IWM A 21168 | 1944-01-01 | [HMS Duke of York gunners A 021168.jpg](https://commons.wikimedia.org/wiki/File:HMS_Duke_of_York_gunners_A_021168.jpg) |
+
+Descartada: `Admiral_Scheer_1942.jpg` (misión 7). En Commons figura como obra de la US Navy, pero se tomó desde el crucero alemán Prinz Eugen en 1942: la autoría que justifica la licencia no está acreditada.
+
+Descartada: `JervisBayatDakar1940.jpg` (misión 2). En Commons figura como PD-self, pero quien la subió no es el autor (J. F. Aylard), así que la licencia no está acreditada.
